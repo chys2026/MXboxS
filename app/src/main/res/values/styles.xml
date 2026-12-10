@@ -43,7 +43,7 @@
         <item name="titleTextColor">@color/white</item>
     </style>
 
-    <style name="BtnSecondary" parent="Widget.MaterialButton">
+    <style name="BtnSecondary">
         <item name="android:textColor">@color/black</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textAllCaps">false</item>
