@@ -13,7 +13,7 @@
         android:importantForAccessibility="no"
         app:lottie_autoPlay="true"
         app:lottie_loop="true"
-        app:lottie_rawRes="@raw/anim_loading" />
+        app:lottie_rawRes="@raw/glowing_fish_loader" />
 
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/traffic"
