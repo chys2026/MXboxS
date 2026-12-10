@@ -22,7 +22,7 @@
         app:lottie_speed="1"
         app:lottie_loop="true"
         app:lottie_repeatMode="restart"
-        app:lottie_rawFile="@raw/anim_loading" />
+        app:lottie_rawRes="@raw/anim_loading" />
 
     <LinearLayout
         android:id="@+id/loading_status_panel"
