@@ -1860,7 +1860,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         if (isLock()) App.post(this::onLock, 500);
         if (service() != null && player().haveTrack(C.TRACK_TYPE_VIDEO)) {
             mPiP.enter(this, player().getVideoWidth(), player().getVideoHeight(), getScale());
-            pipHelper.enterPip(); // 使用 MBox 的 PipHelper 实现更丰富的 PiP 交互
+            // pipHelper.enterPip(); // 暂时注释，避免与 mPiP.enter() 冲突
         }
     }
 
