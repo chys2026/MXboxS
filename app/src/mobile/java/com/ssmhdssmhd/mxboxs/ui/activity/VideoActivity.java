@@ -102,6 +102,7 @@ import com.ssmhdssmhd.mxboxs.utils.FileChooser;
 import com.ssmhdssmhd.mxboxs.utils.ImgUtil;
 import com.ssmhdssmhd.mxboxs.utils.Notify;
 import com.ssmhdssmhd.mxboxs.utils.PiP;
+import com.ssmhdssmhd.mxboxs.utils.PipHelper;
 import com.ssmhdssmhd.mxboxs.utils.ResUtil;
 import com.ssmhdssmhd.mxboxs.utils.Sniffer;
 import com.ssmhdssmhd.mxboxs.utils.Timer;
@@ -143,6 +144,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     private Runnable mR4;
     private Clock mClock;
     private PiP mPiP;
+    private PipHelper pipHelper;
 
     public static void push(FragmentActivity activity, String text) {
         Uri uri = UrlUtil.uri(text);
@@ -308,6 +310,73 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mR3 = this::setOrient;
         mR4 = this::showEmpty;
         mPiP = new PiP();
+        pipHelper = new PipHelper(this, new PipHelper.Callback() {
+            @Override
+            public boolean isPlaying() {
+                return player() != null && player().isPlaying();
+            }
+
+            @Override
+            public void togglePlay() {
+                if (player() != null) {
+                    player().togglePlay();
+                }
+            }
+
+            @Override
+            public void pause() {
+                if (player() != null) {
+                    player().pause();
+                }
+            }
+
+            @Override
+            public void playPrevious() {
+                mVod.prevEpisode(true);
+            }
+
+            @Override
+            public void playNext() {
+                mVod.nextEpisode(true);
+            }
+
+            @Override
+            public boolean isFullscreen() {
+                return VideoActivity.this.isFullscreen();
+            }
+
+            @Override
+            public void enterFullscreen() {
+                if (!VideoActivity.this.isFullscreen()) {
+                    VideoActivity.this.enterFullscreen();
+                }
+            }
+
+            @Override
+            public void exitFullscreen() {
+                if (VideoActivity.this.isFullscreen()) {
+                    VideoActivity.this.exitFullscreen();
+                }
+            }
+
+            @Override
+            public int[] getVideoSize() {
+                VideoSize videoSize = player().getVideoSize();
+                if (videoSize != null) {
+                    return new int[]{videoSize.width, videoSize.height};
+                }
+                return null;
+            }
+
+            @Override
+            public void onClose() {
+                if (player() != null) {
+                    player().stop();
+                    player().clear();
+                }
+                finish();
+            }
+        });
         checkDanmakuImg();
         initDanmaku();
         setRecyclerView();
@@ -1782,12 +1851,16 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         super.onUserLeaveHint();
         if (isRedirect()) return;
         if (isLock()) App.post(this::onLock, 500);
-        if (service() != null && player().haveTrack(C.TRACK_TYPE_VIDEO)) mPiP.enter(this, player().getVideoWidth(), player().getVideoHeight(), getScale());
+        if (service() != null && player().haveTrack(C.TRACK_TYPE_VIDEO)) {
+            mPiP.enter(this, player().getVideoWidth(), player().getVideoHeight(), getScale());
+            pipHelper.enterPip(); // 使用 MBox 的 PipHelper 实现更丰富的 PiP 交互
+        }
     }
 
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        pipHelper.onPictureInPictureModeChanged(isInPictureInPictureMode);
         if (!isFullscreen()) setVideoView(isInPictureInPictureMode);
         if (isInPictureInPictureMode) {
             hideControl();
@@ -1802,6 +1875,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        pipHelper.onConfigurationChanged();
         if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT && !isRotate() && !isLock()) exitFullscreen();
         if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) enterFullscreen();
         if (isFullscreen()) Util.hideSystemUI(this);
@@ -1816,6 +1890,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     protected void onStart() {
         super.onStart();
+        pipHelper.onActivityStarted();
         mClock.stop().start();
         setAudioOnly(false);
         setStop(false);
@@ -1824,6 +1899,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     protected void onStop() {
         super.onStop();
+        pipHelper.onActivityResumed(); // PipHelper 没有 onStop，但可以用 onActivityResumed
         if (PlayerSetting.isBackgroundOff()) mClock.stop();
         if (!isAudioOnly()) setStop(true);
     }
