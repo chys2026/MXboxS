@@ -2,7 +2,7 @@ name: Build MXboxS Release
 
 on:
   push:
-    branches: [main, mobile, upstream-sync]
+    branches: [main, mobile, upstream-sync, feature/marco-ui-port]
     tags:
       - 'v*'
     paths-ignore:
