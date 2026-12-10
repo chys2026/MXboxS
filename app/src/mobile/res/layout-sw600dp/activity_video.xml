@@ -1,152 +1,122 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:tag="land">
 
-    <com.ssmhdssmhd.mxboxs.ui.custom.ProgressLayout
-        android:id="@+id/progressLayout"
+    <View
+        android:id="@+id/statusBar"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="0dp"
+        android:background="@color/black" />
 
-        <View
-            android:id="@+id/statusBar"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:background="@color/black" />
+    <FrameLayout
+        android:id="@+id/video"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_below="@+id/statusBar"
+        android:layout_margin="16dp"
+        android:background="@color/black"
+        android:clickable="true"
+        android:elevation="4dp"
+        android:focusable="true"
+        app:layout_constraintDimensionRatio="16:9">
 
-        <FrameLayout
-            android:id="@+id/video"
-            android:layout_width="400dp"
-            android:layout_height="225dp"
-            android:layout_below="@+id/statusBar"
-            android:layout_margin="16dp"
-            android:background="@color/black"
-            android:clickable="true"
-            android:elevation="4dp"
-            android:focusable="true">
-
-            <androidx.media3.ui.PlayerView
-                android:id="@+id/player"
-                style="@style/Player.Vod"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                app:surface_type="surface_view" />
-
-            <com.ssmhdssmhd.mxboxs.player.danmaku.DanmakuView
-                android:id="@+id/danmakuView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <include
-                android:id="@+id/widget"
-                layout="@layout/view_widget_vod"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-            <include
-                android:id="@+id/control"
-                layout="@layout/view_control_vod"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <include
-                android:id="@+id/progress"
-                layout="@layout/view_progress"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-        </FrameLayout>
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/name"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignTop="@+id/video"
-            android:layout_marginEnd="16dp"
-            android:layout_toEndOf="@+id/video"
-            android:maxLines="3"
-            android:singleLine="true"
-            android:textColor="@color/white"
-            android:textSize="20sp"
-            tools:text="慶餘年第二季" />
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/remark"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/name"
-            android:layout_alignStart="@+id/name"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            android:singleLine="true"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            tools:text="更新到第二季" />
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/site"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/remark"
-            android:layout_alignStart="@+id/name"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            android:singleLine="true"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            tools:text="站源：泥巴" />
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/other"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/site"
-            android:layout_alignStart="@+id/name"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            android:singleLine="true"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            tools:text="年份：2022 地區：台灣 類型：科幻" />
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/director"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/other"
-            android:layout_alignStart="@+id/name"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            android:singleLine="true"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            tools:text="導演：FongMi" />
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/actor"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/director"
-            android:layout_alignStart="@+id/name"
-            android:layout_alignBottom="@+id/video"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            tools:text="演員：FongMi" />
-
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-            android:id="@+id/swipeLayout"
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/player"
+            style="@style/Player.Vod"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_below="@+id/video">
+            app:surface_type="surface_view" />
+
+        <com.ssmhdssmhd.mxboxs.player.danmaku.DanmakuView
+            android:id="@+id/danmakuView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/widget"
+            layout="@layout/view_widget_vod"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <include
+            android:id="@+id/control"
+            layout="@layout/view_control_vod"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/progress"
+            layout="@layout/view_progress"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+    </FrameLayout>
+
+    <View
+        android:id="@+id/shadow"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_below="@+id/video"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/shadow" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/shadow"
+        android:layout_alignStart="@+id/video"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="16dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textColor="@color/white"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        tools:text="兩京十五日" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/site"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/name"
+        android:layout_alignStart="@+id/name"
+        android:layout_marginTop="8dp"
+        android:singleLine="true"
+        android:textColor="@color/white"
+        android:textSize="14sp"
+        tools:text="站源：奶酪 | 秒播" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/other"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/site"
+        android:layout_alignStart="@+id/name"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:singleLine="true"
+        android:textColor="@color/white"
+        android:textSize="14sp"
+        tools:text="年份：2026 地區：韓國 類型：劇情,懸疑" />
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_below="@+id/other">
+
+        <com.ssmhdssmhd.mxboxs.ui.custom.ProgressLayout
+            android:id="@+id/progressLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
 
             <androidx.core.widget.NestedScrollView
                 android:id="@+id/scroll"
@@ -160,6 +130,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="vertical"
+                    android:paddingTop="16dp"
                     android:paddingBottom="8dp">
 
                     <com.google.android.material.textview.MaterialTextView
@@ -215,7 +186,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="16dp"
                         android:layout_marginTop="16dp"
-                        android:layout_marginEnd="12dp"
+                        android:layout_marginEnd="16dp"
                         android:gravity="center_vertical">
 
                         <com.google.android.material.textview.MaterialTextView
@@ -293,7 +264,7 @@
                             android:maxLines="3"
                             android:textColor="@color/white"
                             android:textSize="14sp"
-                            tools:text="一個身世神秘的少年范閒（張若昀飾），因對自身身世的好奇而離開故鄉澹州，前赴南慶京都。范閒在京中各大勢力之間遊走，以探查自己屢遭刺殺的原因。其間結識靖王世子、二皇子，與太子、長公主等人對抗，並遊歷四方、闖蕩江湖，卻意外發現這世界隱藏著的秘密。本劇第一季上半部主要描述范閒在南慶京都追查刺殺的幕後黑手，京中各式人等對范閒繼承內庫的態度和應對，以及監察院院長陳萍萍希望范閒接掌監察院所做的一切舉動。下半部劇情發生在北齊上京。南慶駐北齊上京諜報首領言冰雲被北齊官方抓獲，慶帝與陳萍萍同意用已被關在監察院大牢多年的前北魏諜報首領肖恩交換言冰雲，並派范閒親率南慶使團負責此事。" />
+                            tools:text="延緬無線電路時空联手破案设定，讲述神秘信号再次响起后，侧写师与刑警跨越时空侦破悬案的故事。" />
 
                     </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -314,6 +285,7 @@
 
                 </androidx.appcompat.widget.LinearLayoutCompat>
             </androidx.core.widget.NestedScrollView>
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-    </com.ssmhdssmhd.mxboxs.ui.custom.ProgressLayout>
-</FrameLayout>
+        </com.ssmhdssmhd.mxboxs.ui.custom.ProgressLayout>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+</RelativeLayout>
