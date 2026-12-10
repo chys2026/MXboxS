@@ -153,6 +153,7 @@ jobs:
 
       - name: Update Latest Pre-release (push main / upstream-sync)
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/upstream-sync')
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
