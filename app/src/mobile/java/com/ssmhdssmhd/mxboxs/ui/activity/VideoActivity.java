@@ -1604,8 +1604,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         int videoHeight = player().getVideoHeight();
         if (videoWidth == 0 || videoHeight == 0) return;
         int viewWidth = ResUtil.getScreenWidth();
-        int minHeight = ResUtil.dp2px(200);
-        int maxHeight = (int) (ResUtil.getScreenHeight() * 0.6);
+        int minHeight = ResUtil.dp2px(160); // 减小最小高度，给下方留更多空间
+        int maxHeight = (int) (ResUtil.getScreenHeight() * 0.4); // 限制最大高度为屏幕 40%
         float aspectRatio = (float) videoHeight / videoWidth;
         int calculated = (int) (viewWidth * aspectRatio);
         int finalHeight = Math.clamp(calculated, minHeight, Math.max(minHeight, maxHeight));
