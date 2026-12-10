@@ -319,7 +319,11 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
             @Override
             public void togglePlay() {
                 if (player() != null) {
-                    player().togglePlay();
+                    if (player().isPlaying()) {
+                        player().pause();
+                    } else {
+                        player().play();
+                    }
                 }
             }
 
@@ -361,9 +365,12 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
 
             @Override
             public int[] getVideoSize() {
-                VideoSize videoSize = player().getVideoSize();
-                if (videoSize != null) {
-                    return new int[]{videoSize.width, videoSize.height};
+                if (player() != null) {
+                    int width = player().getVideoWidth();
+                    int height = player().getVideoHeight();
+                    if (width > 0 && height > 0) {
+                        return new int[]{width, height};
+                    }
                 }
                 return null;
             }
