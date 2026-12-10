@@ -26,5 +26,6 @@
     <color name="white_70">#B3FFFFFF</color>
     <color name="white_80">#CCFFFFFF</color>
     <color name="white_90">#E6FFFFFF</color>
+    <color name="text_foreground">#000000</color>
 
 </resources>
