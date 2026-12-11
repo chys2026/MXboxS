@@ -310,6 +310,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mR3 = this::setOrient;
         mR4 = this::showEmpty;
         mPiP = new PiP();
+        mBinding.previewPlayerPlace.setVisibility(View.GONE);
+        // Initialize preview player fragment
+
+        // previewPlayerFragment = getSupportFragmentManager().beginTransaction().add(R.id.previewPlayer, playFragment).commit();
+
+        // mBinding.previewPlayer.setVisibility(View.VISIBLE);
+
         pipHelper = new PipHelper(this, new PipHelper.Callback() {
             @Override
             public boolean isPlaying() {
