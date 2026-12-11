@@ -161,11 +161,59 @@
         android:visibility="gone"
         tools:text="更新到第二季" />
 
+    <!-- 操作按钮行(移植自 MBox activity_detail.xml:投屏 | 收藏;与竖屏布局保持一致) -->
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/actionRow"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_below="@+id/remark"
+        android:layout_alignStart="@+id/name"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:gravity="end|center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/btnCast"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackground"
+            android:drawableStart="@drawable/ic_control_cast"
+            android:drawablePadding="6dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/detail_cast"
+            android:textColor="@color/white" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:background="@color/white_30" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/btnKeep"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackground"
+            android:drawableStart="@drawable/ic_action_keep"
+            android:drawablePadding="6dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/detail_keep"
+            android:textColor="@color/white" />
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_below="@+id/remark">
+        android:layout_below="@+id/actionRow">
 
         <com.ssmhdssmhd.mxboxs.ui.custom.ProgressLayout
             android:id="@+id/progressLayout"

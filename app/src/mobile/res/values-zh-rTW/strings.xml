@@ -25,6 +25,8 @@
     <string name="detail_quality">畫質</string>
     <string name="detail_content">簡介</string>
     <string name="detail_search">快搜「<xliff:g name="name">%s</xliff:g>」</string>
+    <string name="detail_cast">投屏</string>
+    <string name="detail_keep">收藏</string>
 
     <!-- Device -->
     <string name="device_select">選擇裝置</string>

@@ -415,6 +415,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.control.cast.setOnClickListener(view -> onCast());
         mBinding.control.info.setOnClickListener(view -> onInfo());
         mBinding.control.keep.setOnClickListener(view -> onKeep());
+        if (mBinding.btnCast != null) mBinding.btnCast.setOnClickListener(view -> onCast());
+        if (mBinding.btnKeep != null) mBinding.btnKeep.setOnClickListener(view -> onKeep());
         mBinding.control.play.setOnClickListener(view -> checkPlay());
         mBinding.control.next.setOnClickListener(view -> checkNext());
         mBinding.control.prev.setOnClickListener(view -> checkPrev());
@@ -1303,6 +1305,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.control.action.parse.setVisibility(isUseParse() ? View.VISIBLE : View.GONE);
         mBinding.control.info.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
         mBinding.control.cast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
+        if (mBinding.btnCast != null) mBinding.btnCast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
+        if (mBinding.btnKeep != null) mBinding.btnKeep.setVisibility(mHistory == null || isFullscreen() ? View.GONE : View.VISIBLE);
         mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
@@ -1610,13 +1614,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         int videoWidth = player().getVideoWidth();
         int videoHeight = player().getVideoHeight();
         if (videoWidth == 0 || videoHeight == 0) return;
-        int viewWidth = ResUtil.getScreenWidth();
-        int minHeight = ResUtil.dp2px(160); // 减小最小高度，给下方留更多空间
-        int maxHeight = (int) (ResUtil.getScreenHeight() * 0.4); // 限制最大高度为屏幕 40%
-        float aspectRatio = (float) videoHeight / videoWidth;
-        int calculated = (int) (viewWidth * aspectRatio);
-        int finalHeight = Math.clamp(calculated, minHeight, Math.max(minHeight, maxHeight));
-        if (finalHeight == mBinding.video.getHeight()) return;
+        int availableWidth = ResUtil.getScreenWidth();
+        int availableHeight = ResUtil.getScreenHeight();
+        // MBox 尺寸策略:竖屏高度 = max(可用高度 30%, 可用宽度 ÷ 宽高比),封顶可用高度 50%
+        // (宁可上下留黑边,不许左右出现黑边;竖屏源不挤掉下方详情内容)
+        float aspect = (float) videoWidth / videoHeight;
+        int finalHeight = PreviewPlayerSizing.portraitHeight(availableWidth, availableHeight, aspect);
+        if (finalHeight <= 0 || finalHeight == mBinding.video.getHeight()) return;
         if (mAnimator.isRunning()) mAnimator.cancel();
         mAnimator.setIntValues(mBinding.video.getHeight(), finalHeight);
         mAnimator.setDuration(300);
