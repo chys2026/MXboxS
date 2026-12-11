@@ -300,6 +300,11 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         ViewCompat.setOnApplyWindowInsetsListener(mBinding.getRoot(), (v, insets) -> setStatusBar(insets));
         mKeyDown = CustomKeyDown.create(this, mBinding.player);
         mFrameParams = mBinding.video.getLayoutParams();
+        if (isPort()) {
+            mFrameParams.height = PreviewPlayerSizing.portraitHeight(
+                    ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 0f);
+            mBinding.video.setLayoutParams(mFrameParams);
+        }
         mBinding.progressLayout.showProgress();
         mBinding.swipeLayout.setEnabled(false);
         mObserveDetail = this::onDetailObserved;
@@ -311,13 +316,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mR3 = this::setOrient;
         mR4 = this::showEmpty;
         mPiP = new PiP();
-        mBinding.previewPlayerPlace.setVisibility(View.GONE);
-        // Initialize preview player fragment
-
-        // previewPlayerFragment = getSupportFragmentManager().beginTransaction().add(R.id.previewPlayer, playFragment).commit();
-
-        // mBinding.previewPlayer.setVisibility(View.VISIBLE);
-
         pipHelper = new PipHelper(this, new PipHelper.Callback() {
             @Override
             public boolean isPlaying() {
