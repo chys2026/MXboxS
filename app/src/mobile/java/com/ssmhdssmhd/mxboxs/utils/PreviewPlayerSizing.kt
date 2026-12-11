@@ -1,5 +1,7 @@
 package com.ssmhdssmhd.mxboxs.utils
 
+import kotlin.math.roundToInt
+
 /**
  * 详情页预览播放器的尺寸策略(纯计算,可直接单测)。
  *
