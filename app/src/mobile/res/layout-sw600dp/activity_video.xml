@@ -17,9 +17,9 @@
         android:layout_width="match_parent"
         android:layout_height="260dp"
         android:orientation="horizontal"
-        android:paddingLeft="@dimen/dp_20"
-        android:paddingRight="@dimen/dp_20"
-        android:paddingBottom="@dimen/dp_10"
+        android:paddingLeft="20dp"
+        android:paddingRight="20dp"
+        android:paddingBottom="10dp"
         android:layout_below="@+id/statusBar"
         android:layout_alignStart="@+id/video"
         android:layout_alignEnd="@+id/video">
