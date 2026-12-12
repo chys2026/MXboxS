@@ -14,11 +14,10 @@
 
     <FrameLayout
         android:id="@+id/video"
-        android:layout_width="0dp"
+        android:layout_width="400dp"
         android:layout_height="match_parent"
         android:layout_below="@+id/statusBar"
         android:layout_alignParentStart="true"
-        android:layout_toStartOf="@+id/shadow"
         android:layout_marginTop="16dp"
         android:layout_marginBottom="16dp"
         android:layout_marginStart="16dp"

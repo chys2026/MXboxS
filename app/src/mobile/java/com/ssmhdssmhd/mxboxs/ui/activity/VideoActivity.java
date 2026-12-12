@@ -239,10 +239,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         return getIntent().getBooleanExtra("collect", false);
     }
 
-    private boolean isAutoRotate() {
-        return Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
-    }
-
     private boolean isLand() {
         return mBinding.getRoot().getTag().equals("land");
     }
@@ -273,7 +269,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
 
     @Override
     protected void onServiceConnected() {
-        checkLand();
         checkId();
     }
 
@@ -287,7 +282,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         saveHistory(false);
         getIntent().putExtras(intent);
         mVod.reset();
-        setOrient();
         checkId();
     }
 
@@ -297,6 +291,16 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         ViewCompat.setOnApplyWindowInsetsListener(mBinding.getRoot(), (v, insets) -> setStatusBar(insets));
         mKeyDown = CustomKeyDown.create(this, mBinding.player);
         mFrameParams = mBinding.video.getLayoutParams();
+        if (isPort()) {
+            mFrameParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            mFrameParams.height = PreviewPlayerSizing.portraitHeight(
+                    ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 0f);
+        } else {
+            mFrameParams.width = PreviewPlayerSizing.landscapeWidth(
+                    ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 16f / 9f);
+            mFrameParams.height = Math.min(ResUtil.getScreenHeight(), ResUtil.dp2px(400));
+        }
+        mBinding.video.setLayoutParams(mFrameParams);
         mBinding.progressLayout.showProgress();
         mBinding.swipeLayout.setEnabled(false);
         mObserveDetail = this::onDetailObserved;
@@ -305,7 +309,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mClock = Clock.create();
         mR1 = this::hideControl;
         mR2 = this::setTraffic;
-        mR3 = this::setOrient;
+        mR3 = this::hideControl;
         mR4 = this::showEmpty;
         mPiP = new PiP();
         checkDanmakuImg();
@@ -797,10 +801,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mVod.checkId();
     }
 
-    private void checkLand() {
-        if (isPort() && ResUtil.isLand(this)) enterFullscreen();
-    }
-
     private void showEmpty() {
         showError(getString(R.string.error_detail));
         mBinding.swipeLayout.setEnabled(true);
@@ -1143,6 +1143,16 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         setRequestedOrientation(PlaybackOrientation.getExitFullscreenOrientation(isPort()));
         mBinding.episode.postDelayed(() -> mBinding.episode.scrollToPosition(mEpisodeAdapter.getPosition()), 100);
         mBinding.control.title.setVisibility(View.INVISIBLE);
+        mFrameParams = mBinding.video.getLayoutParams();
+        if (isPort()) {
+            mFrameParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            mFrameParams.height = PreviewPlayerSizing.portraitHeight(
+                    ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 0f);
+        } else {
+            mFrameParams.width = PreviewPlayerSizing.landscapeWidth(
+                    ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 16f / 9f);
+            mFrameParams.height = Math.min(ResUtil.getScreenHeight(), ResUtil.dp2px(400));
+        }
         mBinding.video.setLayoutParams(mFrameParams);
         updateFullscreenIcon();
         mKeyDown.resetScale();
@@ -1175,7 +1185,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     }
 
     private int getLockOrient() {
-        return PlaybackOrientation.getLockOrientation(this, isLock(), isRotate(), isPort() && isAutoRotate());
+        return PlaybackOrientation.getLockOrientation(this, isLock(), isRotate());
     }
 
     private void showProgress() {
@@ -1240,11 +1250,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     private void setTraffic() {
         Traffic.setSpeed(mBinding.progress.traffic);
         App.post(mR2, 1000);
-    }
-
-    private void setOrient() {
-        if (isPort() && isAutoRotate()) setRequestedOrientation(PlaybackOrientation.getPortAutoRotateOrientation());
-        if (isLand() && isAutoRotate()) setRequestedOrientation(PlaybackOrientation.getLandAutoRotateOrientation());
     }
 
     private void setR1Callback() {
@@ -1441,9 +1446,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
                 mClock.setCallback(this);
                 mBinding.control.currentTime.setText(player().getPositionTime(0));
                 mBinding.control.durationTime.setText(player().getDurationTime());
-                if (!isFullscreen() && !isInPictureInPictureMode()) {
-                    enterFullscreen();
-                }
                 break;
             case Player.STATE_ENDED:
                 hideProgress();
@@ -1468,7 +1470,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     protected void onSizeChanged(VideoSize size) {
         changeHeight();
-        checkOrientation();
     }
 
     @Override
@@ -1510,16 +1511,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     protected long startPositionMs() {
         return mVod == null ? C.TIME_UNSET : mVod.startPositionMs();
-    }
-
-    private void checkOrientation() {
-        if (isFullscreen() && !isRotate() && player().isPortrait()) {
-            setRequestedOrientation(PlaybackOrientation.getPortraitVideoSizeOrientation());
-            setRotate(true);
-        } else if (isFullscreen() && isRotate() && player().isLandscape()) {
-            setRequestedOrientation(PlaybackOrientation.getLandscapeVideoSizeOrientation());
-            setRotate(false);
-        }
     }
 
     private void changeHeight() {
@@ -1802,8 +1793,19 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT && !isRotate() && !isLock()) exitFullscreen();
-        if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) enterFullscreen();
+        mBinding.getRoot().setTag(newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE ? "land" : "port");
+        if (!isFullscreen() && !isInPictureInPictureMode()) {
+            mFrameParams = mBinding.video.getLayoutParams();
+            if (isLand()) {
+                mFrameParams.width = ResUtil.dp2px(400);
+                mFrameParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            } else {
+                mFrameParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                mFrameParams.height = PreviewPlayerSizing.portraitHeight(
+                        ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 0f);
+            }
+            mBinding.video.setLayoutParams(mFrameParams);
+        }
         if (isFullscreen()) Util.hideSystemUI(this);
     }
 
