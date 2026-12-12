@@ -102,8 +102,6 @@ import com.ssmhdssmhd.mxboxs.utils.FileChooser;
 import com.ssmhdssmhd.mxboxs.utils.ImgUtil;
 import com.ssmhdssmhd.mxboxs.utils.Notify;
 import com.ssmhdssmhd.mxboxs.utils.PiP;
-import com.ssmhdssmhd.mxboxs.utils.PipHelper;
-import com.ssmhdssmhd.mxboxs.utils.PreviewPlayerSizing;
 import com.ssmhdssmhd.mxboxs.utils.ResUtil;
 import com.ssmhdssmhd.mxboxs.utils.Sniffer;
 import com.ssmhdssmhd.mxboxs.utils.Timer;
@@ -145,7 +143,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     private Runnable mR4;
     private Clock mClock;
     private PiP mPiP;
-    private PipHelper pipHelper;
 
     public static void push(FragmentActivity activity, String text) {
         Uri uri = UrlUtil.uri(text);
@@ -300,11 +297,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         ViewCompat.setOnApplyWindowInsetsListener(mBinding.getRoot(), (v, insets) -> setStatusBar(insets));
         mKeyDown = CustomKeyDown.create(this, mBinding.player);
         mFrameParams = mBinding.video.getLayoutParams();
-        if (isPort()) {
-            mFrameParams.height = PreviewPlayerSizing.portraitHeight(
-                    ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), 0f);
-            mBinding.video.setLayoutParams(mFrameParams);
-        }
         mBinding.progressLayout.showProgress();
         mBinding.swipeLayout.setEnabled(false);
         mObserveDetail = this::onDetailObserved;
@@ -316,80 +308,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mR3 = this::setOrient;
         mR4 = this::showEmpty;
         mPiP = new PiP();
-        pipHelper = new PipHelper(this, new PipHelper.Callback() {
-            @Override
-            public boolean isPlaying() {
-                return player() != null && player().isPlaying();
-            }
-
-            @Override
-            public void togglePlay() {
-                if (player() != null) {
-                    if (player().isPlaying()) {
-                        player().pause();
-                    } else {
-                        player().play();
-                    }
-                }
-            }
-
-            @Override
-            public void pause() {
-                if (player() != null) {
-                    player().pause();
-                }
-            }
-
-            @Override
-            public void playPrevious() {
-                mVod.prevEpisode(true);
-            }
-
-            @Override
-            public void playNext() {
-                mVod.nextEpisode(true);
-            }
-
-            @Override
-            public boolean isFullscreen() {
-                return VideoActivity.this.isFullscreen();
-            }
-
-            @Override
-            public void enterFullscreen() {
-                if (!VideoActivity.this.isFullscreen()) {
-                    VideoActivity.this.enterFullscreen();
-                }
-            }
-
-            @Override
-            public void exitFullscreen() {
-                if (VideoActivity.this.isFullscreen()) {
-                    VideoActivity.this.exitFullscreen();
-                }
-            }
-
-            @Override
-            public int[] getVideoSize() {
-                if (player() != null) {
-                    int width = player().getVideoWidth();
-                    int height = player().getVideoHeight();
-                    if (width > 0 && height > 0) {
-                        return new int[]{width, height};
-                    }
-                }
-                return null;
-            }
-
-            @Override
-            public void onClose() {
-                if (player() != null) {
-                    player().stop();
-                    player().clear();
-                }
-                finish();
-            }
-        });
         checkDanmakuImg();
         initDanmaku();
         setRecyclerView();
@@ -414,8 +332,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.control.cast.setOnClickListener(view -> onCast());
         mBinding.control.info.setOnClickListener(view -> onInfo());
         mBinding.control.keep.setOnClickListener(view -> onKeep());
-        if (mBinding.btnCast != null) mBinding.btnCast.setOnClickListener(view -> onCast());
-        if (mBinding.btnKeep != null) mBinding.btnKeep.setOnClickListener(view -> onKeep());
         mBinding.control.play.setOnClickListener(view -> checkPlay());
         mBinding.control.next.setOnClickListener(view -> checkNext());
         mBinding.control.prev.setOnClickListener(view -> checkPrev());
@@ -1304,8 +1220,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.control.action.parse.setVisibility(isUseParse() ? View.VISIBLE : View.GONE);
         mBinding.control.info.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
         mBinding.control.cast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
-        if (mBinding.btnCast != null) mBinding.btnCast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
-        if (mBinding.btnKeep != null) mBinding.btnKeep.setVisibility(mHistory == null || isFullscreen() ? View.GONE : View.VISIBLE);
         mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
@@ -1547,7 +1461,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     }
 
     private void updatePlayControl(boolean isPlaying) {
-        mBinding.control.play.setImageResource(isPlaying ? androidx.media3.ui.R.drawable.exo_icon_pause : androidx.media3.ui.R.drawable.exo_icon_play);
+        mBinding.control.play.setImageResource(isPlaying ? R.drawable.ic_widget_pause : R.drawable.ic_widget_play);
         mPiP.update(this, isPlaying);
     }
 
@@ -1613,13 +1527,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         int videoWidth = player().getVideoWidth();
         int videoHeight = player().getVideoHeight();
         if (videoWidth == 0 || videoHeight == 0) return;
-        int availableWidth = ResUtil.getScreenWidth();
-        int availableHeight = ResUtil.getScreenHeight();
-        // MBox 尺寸策略:竖屏高度 = max(可用高度 30%, 可用宽度 ÷ 宽高比),封顶可用高度 50%
-        // (宁可上下留黑边,不许左右出现黑边;竖屏源不挤掉下方详情内容)
-        float aspect = (float) videoWidth / videoHeight;
-        int finalHeight = PreviewPlayerSizing.portraitHeight(availableWidth, availableHeight, aspect);
-        if (finalHeight <= 0 || finalHeight == mBinding.video.getHeight()) return;
+        int viewWidth = ResUtil.getScreenWidth();
+        int minHeight = ResUtil.dp2px(200);
+        int maxHeight = (int) (ResUtil.getScreenHeight() * 0.6);
+        float aspectRatio = (float) videoHeight / videoWidth;
+        int calculated = (int) (viewWidth * aspectRatio);
+        int finalHeight = Math.clamp(calculated, minHeight, Math.max(minHeight, maxHeight));
+        if (finalHeight == mBinding.video.getHeight()) return;
         if (mAnimator.isRunning()) mAnimator.cancel();
         mAnimator.setIntValues(mBinding.video.getHeight(), finalHeight);
         mAnimator.setDuration(300);
@@ -1868,16 +1782,12 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         super.onUserLeaveHint();
         if (isRedirect()) return;
         if (isLock()) App.post(this::onLock, 500);
-        if (service() != null && player().haveTrack(C.TRACK_TYPE_VIDEO)) {
-            mPiP.enter(this, player().getVideoWidth(), player().getVideoHeight(), getScale());
-            // pipHelper.enterPip(); // 暂时注释，避免与 mPiP.enter() 冲突
-        }
+        if (service() != null && player().haveTrack(C.TRACK_TYPE_VIDEO)) mPiP.enter(this, player().getVideoWidth(), player().getVideoHeight(), getScale());
     }
 
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-        pipHelper.onPictureInPictureModeChanged(isInPictureInPictureMode);
         if (!isFullscreen()) setVideoView(isInPictureInPictureMode);
         if (isInPictureInPictureMode) {
             hideControl();
@@ -1892,7 +1802,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        pipHelper.onConfigurationChanged();
         if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT && !isRotate() && !isLock()) exitFullscreen();
         if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) enterFullscreen();
         if (isFullscreen()) Util.hideSystemUI(this);
@@ -1907,7 +1816,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     protected void onStart() {
         super.onStart();
-        pipHelper.onActivityStarted();
         mClock.stop().start();
         setAudioOnly(false);
         setStop(false);
@@ -1916,7 +1824,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     @Override
     protected void onStop() {
         super.onStop();
-        pipHelper.onActivityResumed(); // PipHelper 没有 onStop，但可以用 onActivityResumed
         if (PlayerSetting.isBackgroundOff()) mClock.stop();
         if (!isAudioOnly()) setStop(true);
     }
