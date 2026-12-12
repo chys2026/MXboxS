@@ -856,7 +856,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
 
     @Override
     public void onItemClick(Episode item) {
-        if (shouldEnterFullscreen(item)) return;
         mVod.selectEpisode(item);
     }
 
@@ -1114,12 +1113,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     private void onSwipeRefresh() {
         if (mBinding.progressLayout.isEmpty()) mVod.requestDetail();
         else mVod.refresh();
-    }
-
-    private boolean shouldEnterFullscreen(Episode item) {
-        boolean enter = !isFullscreen() && item.isSelected();
-        if (enter) enterFullscreen();
-        return enter;
     }
 
     private void enterFullscreen() {
