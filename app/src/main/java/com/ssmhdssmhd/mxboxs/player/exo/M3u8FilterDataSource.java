@@ -14,6 +14,8 @@ import com.github.catvod.net.OkHttp;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import okhttp3.OkHttpClient;
@@ -36,12 +38,31 @@ public class M3u8FilterDataSource implements DataSource {
     private int readPosition;
     private boolean servingFiltered;
     @Nullable private Uri currentUri;
+    private final List<TransferListener> transferListeners = new ArrayList<>();
+    private long bytesTransferred;
 
     public M3u8FilterDataSource(DataSource upstream, @Nullable String m3u8Url,
                                 @NonNull Map<String, String> headers) {
         this.upstream = upstream;
         this.m3u8Url = m3u8Url;
         this.headers = headers;
+        upstream.addTransferListener(new TransferListener() {
+            @Override
+            public void transferStarted(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec) {
+                for (TransferListener l : transferListeners) l.transferStarted(M3u8FilterDataSource.this, dataSpec);
+            }
+
+            @Override
+            public void transferEnded(@NonNull DataSource dataSource) {
+                for (TransferListener l : transferListeners) l.transferEnded(M3u8FilterDataSource.this);
+            }
+
+            @Override
+            public void bytesTransferred(@NonNull DataSource dataSource, long bytes) {
+                bytesTransferred += bytes;
+                for (TransferListener l : transferListeners) l.bytesTransferred(M3u8FilterDataSource.this, bytes);
+            }
+        });
     }
 
     /** 创建包装工厂：仅当 adblock 开启且 URL 像 M3U8 时才生效。 */
@@ -98,7 +119,6 @@ public class M3u8FilterDataSource implements DataSource {
     @Override
     public @Nullable Uri getUri() {
         if (servingFiltered) return currentUri;
-        // Delegate to upstream if it supports getUri
         try {
             java.lang.reflect.Method m = upstream.getClass().getMethod("getUri");
             Object result = m.invoke(upstream);
@@ -106,6 +126,16 @@ public class M3u8FilterDataSource implements DataSource {
         } catch (Exception e) {
             return currentUri;
         }
+    }
+
+    @Override
+    public void addTransferListener(@NonNull TransferListener listener) {
+        transferListeners.add(listener);
+    }
+
+    @Override
+    public void removeTransferListener(@NonNull TransferListener listener) {
+        transferListeners.remove(listener);
     }
 
     private @Nullable byte[] fetchAndFilter(String url, DataSpec dataSpec) {
