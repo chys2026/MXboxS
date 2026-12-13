@@ -112,7 +112,11 @@ public class MediaSourceFactory implements MediaSource.Factory {
         OkHttpDataSource.Factory httpFactory = new OkHttpDataSource.Factory(OkHttp.player());
         httpFactory.setDefaultRequestProperties(safeHeaders);
         httpFactory.setPlaylistUrl(playbackUrl);
-        return () -> getCacheDataSource(new DefaultDataSource.Factory(App.get(), httpFactory)).createDataSource();
+
+        // 广告过滤：adblock 开启且 URL 像 M3U8 时，包一层 M3u8FilterDataSource 拦截清单请求
+        DataSource.Factory baseFactory = () -> getCacheDataSource(new DefaultDataSource.Factory(App.get(), httpFactory)).createDataSource();
+        DataSource.Factory filterFactory = M3u8FilterDataSource.wrap(baseFactory, playbackUrl, safeHeaders);
+        return filterFactory;
     }
 
     private ExtractorsFactory getExtractorsFactory() {

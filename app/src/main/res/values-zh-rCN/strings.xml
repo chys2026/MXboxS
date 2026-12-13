@@ -169,6 +169,8 @@
     <string name="player_aac_track">AAC优先</string>
     <string name="player_dv7_fallback">DV7回退</string>
     <string name="player_adblock">智能去广</string>
+    <string name="player_custom_filter_snippets">自定义过滤片段</string>
+    <string name="player_custom_filter_snippets_hint">每行一条正则；# 开头为注释</string>
     <string name="player_tunnel">隧道模式</string>
     <string name="player_speed">长按倍速</string>
     <string name="player_decode_setting">解码设置</string>

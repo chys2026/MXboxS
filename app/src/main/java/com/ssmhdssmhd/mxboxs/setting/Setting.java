@@ -138,6 +138,15 @@ public class Setting {
         Prefers.put("adblock", adblock);
     }
 
+    /** 用户自定义 M3U8 广告过滤正则片段，每行一条，空行与 # 开头为注释。 */
+    public static String getCustomFilterSnippets() {
+        return Prefers.getString("custom_filter_snippets", "");
+    }
+
+    public static void putCustomFilterSnippets(String snippets) {
+        Prefers.put("custom_filter_snippets", snippets == null ? "" : snippets);
+    }
+
     public static boolean isZhuyin() {
         return Prefers.getBoolean("zhuyin");
     }

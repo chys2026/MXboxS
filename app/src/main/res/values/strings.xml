@@ -238,6 +238,8 @@
     <string name="player_aac_track">Prefer aac track</string>
     <string name="player_dv7_fallback">DV7 fallback</string>
     <string name="player_adblock">Remove ads</string>
+    <string name="player_custom_filter_snippets">Custom filter rules</string>
+    <string name="player_custom_filter_snippets_hint">One regex per line; # starts a comment</string>
     <string name="player_tunnel">Tunnel mode</string>
     <string name="player_speed">Press speed</string>
     <string name="player_decode_setting">Decode setting</string>

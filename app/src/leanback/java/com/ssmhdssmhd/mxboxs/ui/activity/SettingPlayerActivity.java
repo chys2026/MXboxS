@@ -49,6 +49,7 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, S
         format = new DecimalFormat("0.#");
         mBinding.speedText.setText(format.format(PlayerSetting.getSpeed()));
         mBinding.adblockText.setText(Setting.getSwitch(Setting.isAdblock()));
+        updateCustomFilterSnippetsText();
         mBinding.mpvVulkanText.setText(Setting.getSwitch(PlayerSetting.isMpvVulkan()));
         mBinding.mpvGpuNextText.setText(Setting.getSwitch(PlayerSetting.isMpvGpuNext()));
         mBinding.tunnelText.setText(Setting.getSwitch(PlayerSetting.isTunnel()));
@@ -76,6 +77,7 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, S
         mBinding.speed.setOnClickListener(this::onSpeed);
         mBinding.background.setOnClickListener(this::onBackground);
         mBinding.adblock.setOnClickListener(this::setAdblock);
+        mBinding.customFilterSnippets.setOnClickListener(this::onCustomFilterSnippets);
         mBinding.tunnel.setOnClickListener(this::setTunnel);
         mBinding.audioPassThrough.setOnClickListener(this::setAudioPassThrough);
         mBinding.audioPrefer.setOnClickListener(this::setAudioPrefer);
@@ -96,6 +98,7 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, S
         mBinding.mpvGpuNext.setVisibility(mpv ? View.VISIBLE : View.GONE);
         mBinding.decode.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.adblock.setVisibility(exo ? View.VISIBLE : View.GONE);
+        mBinding.customFilterSnippets.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.tunnel.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.audioPassThrough.setVisibility(exo || mpv ? View.VISIBLE : View.GONE);
         mBinding.audioPrefer.setVisibility(exo ? View.VISIBLE : View.GONE);
@@ -194,6 +197,42 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, S
     private void setAdblock(View view) {
         Setting.putAdblock(!Setting.isAdblock());
         mBinding.adblockText.setText(Setting.getSwitch(Setting.isAdblock()));
+    }
+
+    private void onCustomFilterSnippets(View view) {
+        String current = Setting.getCustomFilterSnippets();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.player_custom_filter_snippets)
+                .setMessage(R.string.player_custom_filter_snippets_hint)
+                .setView(new android.widget.EditText(this) {{
+                    setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                    setMinLines(4);
+                    setMaxLines(12);
+                    setText(current);
+                    setSelection(current == null ? 0 : current.length());
+                    setPadding(32, 16, 32, 0);
+                }})
+                .setPositiveButton(R.string.dialog_positive, (d, w) -> {
+                    android.widget.EditText et = d.findViewById(android.R.id.custom);
+                    if (et != null) {
+                        Setting.putCustomFilterSnippets(et.getText().toString());
+                    }
+                    updateCustomFilterSnippetsText();
+                })
+                .setNegativeButton(R.string.dialog_negative, null)
+                .show();
+    }
+
+    private void updateCustomFilterSnippetsText() {
+        String snippets = Setting.getCustomFilterSnippets();
+        int count = 0;
+        if (snippets != null && !snippets.trim().isEmpty()) {
+            for (String line : snippets.split("\n")) {
+                String t = line.trim();
+                if (!t.isEmpty() && !t.startsWith("#")) count++;
+            }
+        }
+        mBinding.customFilterSnippetsText.setText(count > 0 ? String.valueOf(count) + " 條" : "—");
     }
 
     private void setTunnel(View view) {
