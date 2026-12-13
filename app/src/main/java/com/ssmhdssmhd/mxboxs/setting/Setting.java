@@ -1,5 +1,12 @@
 package com.ssmhdssmhd.mxboxs.setting;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import com.ssmhdssmhd.mxboxs.R;
 import com.ssmhdssmhd.mxboxs.utils.Github;
 import com.ssmhdssmhd.mxboxs.utils.ResUtil;
@@ -145,6 +152,48 @@ public class Setting {
 
     public static void putCustomFilterSnippets(String snippets) {
         Prefers.put("custom_filter_snippets", snippets == null ? "" : snippets);
+    }
+
+    public static final class CustomFilterRule {
+        public static final int DOMAIN = 0;
+        public static final int KEYWORD = 1;
+        public final int type;
+        public final String value;
+
+        public CustomFilterRule(int type, String value) {
+            this.type = type == DOMAIN ? DOMAIN : KEYWORD;
+            this.value = value == null ? "" : value;
+        }
+    }
+
+    public static List<CustomFilterRule> getCustomFilterRules() {
+        List<CustomFilterRule> rules = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(Prefers.getString("custom_filter_rules", "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                String value = item.optString("value", "").trim();
+                if (!value.isEmpty()) rules.add(new CustomFilterRule(item.optInt("type", CustomFilterRule.KEYWORD), value));
+            }
+        } catch (JSONException ignored) {
+        }
+        return rules;
+    }
+
+    public static void putCustomFilterRules(List<CustomFilterRule> rules) {
+        JSONArray array = new JSONArray();
+        if (rules != null) for (CustomFilterRule rule : rules) {
+            if (rule == null || rule.value.trim().isEmpty()) continue;
+            JSONObject item = new JSONObject();
+            try {
+                item.put("type", rule.type);
+                item.put("value", rule.value.trim());
+                array.put(item);
+            } catch (JSONException ignored) {
+            }
+        }
+        Prefers.put("custom_filter_rules", array.toString());
     }
 
     public static boolean isZhuyin() {

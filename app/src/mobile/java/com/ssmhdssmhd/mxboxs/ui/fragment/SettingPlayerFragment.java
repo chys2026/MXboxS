@@ -207,24 +207,7 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
     }
 
     private void onCustomFilterSnippets(View view) {
-        String current = Setting.getCustomFilterSnippets();
-        android.widget.EditText et = new android.widget.EditText(requireActivity());
-        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        et.setMinLines(4);
-        et.setMaxLines(12);
-        et.setText(current);
-        et.setSelection(current == null ? 0 : current.length());
-        et.setPadding(32, 16, 32, 0);
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireActivity())
-                .setTitle(R.string.player_custom_filter_snippets)
-                .setMessage(R.string.player_custom_filter_snippets_hint)
-                .setView(et)
-                .setPositiveButton(R.string.dialog_positive, (d, w) -> {
-                    Setting.putCustomFilterSnippets(et.getText().toString());
-                    updateCustomFilterSnippetsText();
-                })
-                .setNegativeButton(R.string.dialog_negative, null)
-                .show();
+        ((HomeActivity) requireActivity()).change(6);
     }
 
     private void updateCustomFilterSnippetsText() {
@@ -236,7 +219,14 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
                 if (!t.isEmpty() && !t.startsWith("#")) count++;
             }
         }
-        mBinding.customFilterSnippetsText.setText(count > 0 ? String.valueOf(count) + " 條" : "—");
+        count += Setting.getCustomFilterRules().size();
+        mBinding.customFilterSnippetsText.setText(count > 0 ? getString(R.string.custom_filter_configured, count) : "—");
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && mBinding != null) updateCustomFilterSnippetsText();
     }
 
     private void setTunnel(View view) {

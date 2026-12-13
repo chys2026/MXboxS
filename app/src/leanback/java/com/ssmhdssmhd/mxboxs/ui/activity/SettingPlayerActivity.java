@@ -200,6 +200,56 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, S
     }
 
     private void onCustomFilterSnippets(View view) {
+        String[] actions = {getString(R.string.custom_filter_add), getString(R.string.custom_filter_edit), getString(R.string.custom_filter_delete), getString(R.string.player_custom_filter_snippets)};
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.custom_filter_title).setItems(actions, (dialog, which) -> {
+            if (which == 0) showCustomRuleDialog(-1, null);
+            else if (which == 1 || which == 2) chooseCustomRule(which == 1);
+            else showLegacyCustomFilterSnippets();
+        }).show();
+    }
+
+    private void chooseCustomRule(boolean edit) {
+        java.util.List<Setting.CustomFilterRule> rules = Setting.getCustomFilterRules();
+        if (rules.isEmpty()) return;
+        String[] values = new String[rules.size()];
+        for (int i = 0; i < rules.size(); i++) {
+            Setting.CustomFilterRule rule = rules.get(i);
+            values[i] = (rule.type == Setting.CustomFilterRule.DOMAIN ? getString(R.string.custom_filter_domain) : getString(R.string.custom_filter_keyword)) + ": " + rule.value;
+        }
+        new MaterialAlertDialogBuilder(this).setItems(values, (d, position) -> {
+            if (edit) showCustomRuleDialog(position, rules.get(position));
+            else new MaterialAlertDialogBuilder(this).setMessage(R.string.custom_filter_delete_confirm).setNegativeButton(R.string.dialog_negative, null).setPositiveButton(R.string.custom_filter_delete, (confirm, button) -> {
+                rules.remove(position);
+                Setting.putCustomFilterRules(rules);
+                updateCustomFilterSnippetsText();
+            }).show();
+        }).show();
+    }
+
+    private void showCustomRuleDialog(int position, Setting.CustomFilterRule current) {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint(R.string.custom_filter_value_hint);
+        input.setText(current == null ? "" : current.value);
+        input.setPadding(32, 16, 32, 0);
+        String[] types = {getString(R.string.custom_filter_domain), getString(R.string.custom_filter_keyword)};
+        int selected = current == null ? Setting.CustomFilterRule.KEYWORD : current.type;
+        new MaterialAlertDialogBuilder(this).setTitle(current == null ? R.string.custom_filter_add : R.string.custom_filter_edit)
+                .setSingleChoiceItems(types, selected, (d, which) -> input.setTag(which)).setView(input)
+                .setPositiveButton(R.string.dialog_positive, (d, w) -> {
+                    String value = input.getText().toString().trim();
+                    if (value.isEmpty()) return;
+                    Object tag = input.getTag();
+                    int type = tag instanceof Integer ? (Integer) tag : selected;
+                    java.util.List<Setting.CustomFilterRule> rules = Setting.getCustomFilterRules();
+                    Setting.CustomFilterRule rule = new Setting.CustomFilterRule(type, value);
+                    if (position < 0) rules.add(rule); else rules.set(position, rule);
+                    Setting.putCustomFilterRules(rules);
+                    updateCustomFilterSnippetsText();
+                }).setNegativeButton(R.string.dialog_negative, null).show();
+    }
+
+    private void showLegacyCustomFilterSnippets() {
         String current = Setting.getCustomFilterSnippets();
         android.widget.EditText et = new android.widget.EditText(this);
         et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -229,7 +279,8 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, S
                 if (!t.isEmpty() && !t.startsWith("#")) count++;
             }
         }
-        mBinding.customFilterSnippetsText.setText(count > 0 ? String.valueOf(count) + " 條" : "—");
+        count += Setting.getCustomFilterRules().size();
+        mBinding.customFilterSnippetsText.setText(count > 0 ? getString(R.string.custom_filter_configured, count) : "—");
     }
 
     private void setTunnel(View view) {

@@ -37,6 +37,7 @@ import com.ssmhdssmhd.mxboxs.server.Server;
 import com.ssmhdssmhd.mxboxs.service.PlaybackService;
 import com.ssmhdssmhd.mxboxs.ui.base.BaseActivity;
 import com.ssmhdssmhd.mxboxs.ui.custom.FragmentStateManager;
+import com.ssmhdssmhd.mxboxs.ui.fragment.CustomFilterFragment;
 import com.ssmhdssmhd.mxboxs.ui.fragment.SettingDanmakuFragment;
 import com.ssmhdssmhd.mxboxs.ui.fragment.SettingDecodeFragment;
 import com.ssmhdssmhd.mxboxs.ui.fragment.SettingFragment;
@@ -166,6 +167,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
             case 3 -> SettingDanmakuFragment.newInstance();
             case 4 -> SettingPreloadFragment.newInstance();
             case 5 -> SettingDecodeFragment.newInstance();
+            case 6 -> CustomFilterFragment.newInstance();
             default -> null;
         });
         if (savedInstanceState == null) change(0);
@@ -276,7 +278,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
     protected void onBackInvoked() {
         if (!mBinding.navigation.getMenu().findItem(R.id.vod).isVisible()) {
             setNavigation();
-        } else if (mManager.isVisible(4) || mManager.isVisible(5)) {
+        } else if (mManager.isVisible(4) || mManager.isVisible(5) || mManager.isVisible(6)) {
             change(2);
         } else if (mManager.isVisible(3) || mManager.isVisible(2)) {
             change(1);

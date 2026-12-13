@@ -204,7 +204,64 @@ public final class M3u8Filter {
         if (adCount[0] == before) {
             m3u8 = applyCustomSnippets(m3u8, adCount);
         }
-        return m3u8;
+        return applyCustomRules(baseUrl, m3u8, adCount);
+    }
+
+    private static String applyCustomRules(@Nullable String baseUrl, String m3u8, int[] adCount) {
+        List<Setting.CustomFilterRule> rules = Setting.getCustomFilterRules();
+        if (rules.isEmpty()) return m3u8;
+        int before = adCount[0];
+        String[] lines = splitLines(m3u8);
+        StringBuilder filtered = new StringBuilder();
+        List<String> pendingTags = new ArrayList<>();
+        for (String line : lines) {
+            String item = line.trim();
+            if (item.isEmpty()) {
+                if (pendingTags.isEmpty()) filtered.append(line).append('\n');
+                else pendingTags.add(line);
+            } else if (item.charAt(0) == '#') {
+                if (isSegmentTag(item)) pendingTags.add(line);
+                else if (!pendingTags.isEmpty()) pendingTags.add(line);
+                else filtered.append(line).append('\n');
+            } else {
+                String absoluteUrl = toAbsoluteUrl(baseUrl, item);
+                boolean blocked = false;
+                String lowerUrl = absoluteUrl.toLowerCase(java.util.Locale.ROOT);
+                for (Setting.CustomFilterRule rule : rules) {
+                    if (rule.type == Setting.CustomFilterRule.DOMAIN) {
+                        String host = getHost(absoluteUrl).toLowerCase(java.util.Locale.ROOT);
+                        String domain = rule.value.toLowerCase(java.util.Locale.ROOT);
+                        blocked = host.equals(domain) || host.endsWith("." + domain);
+                    } else {
+                        blocked = lowerUrl.contains(rule.value.toLowerCase(java.util.Locale.ROOT));
+                    }
+                    if (blocked) break;
+                }
+                if (blocked) {
+                    pendingTags.clear();
+                    adCount[0]++;
+                } else {
+                    for (String tag : pendingTags) filtered.append(tag).append('\n');
+                    pendingTags.clear();
+                    filtered.append(line).append('\n');
+                }
+            }
+        }
+        for (String tag : pendingTags) filtered.append(tag).append('\n');
+        if (adCount[0] == before) return m3u8;
+        if (!isPlayableMediaPlaylist(filtered.toString())) {
+            adCount[0] = before;
+            return m3u8;
+        }
+        return filtered.toString();
+    }
+
+    private static String getHost(String url) {
+        try {
+            return new java.net.URI(url).getHost() == null ? url : new java.net.URI(url).getHost();
+        } catch (Exception e) {
+            return url;
+        }
     }
 
     /** 把用户自定义正则片段逐行应用，命中即整段删除。 */
