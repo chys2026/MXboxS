@@ -139,7 +139,6 @@ public class M3u8FilterDataSource implements DataSource {
         transferListeners.add(listener);
     }
 
-    @Override
     public void removeTransferListener(@NonNull TransferListener listener) {
         transferListeners.remove(listener);
     }
