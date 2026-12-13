@@ -38,7 +38,7 @@ public class M3u8FilterDataSource implements DataSource {
     private int readPosition;
     private boolean servingFiltered;
     @Nullable private Uri currentUri;
-    private final List<TransferListener> transferListeners = new ArrayList<>();
+    private final List<DataSource.TransferListener> transferListeners = new ArrayList<>();
     private long bytesTransferred;
 
     public M3u8FilterDataSource(DataSource upstream, @Nullable String m3u8Url,
@@ -46,21 +46,21 @@ public class M3u8FilterDataSource implements DataSource {
         this.upstream = upstream;
         this.m3u8Url = m3u8Url;
         this.headers = headers;
-        upstream.addTransferListener(new TransferListener() {
+        upstream.addTransferListener(new DataSource.TransferListener() {
             @Override
             public void transferStarted(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec) {
-                for (TransferListener l : transferListeners) l.transferStarted(M3u8FilterDataSource.this, dataSpec);
+                for (DataSource.TransferListener l : transferListeners) l.transferStarted(M3u8FilterDataSource.this, dataSpec);
             }
 
             @Override
             public void transferEnded(@NonNull DataSource dataSource) {
-                for (TransferListener l : transferListeners) l.transferEnded(M3u8FilterDataSource.this);
+                for (DataSource.TransferListener l : transferListeners) l.transferEnded(M3u8FilterDataSource.this);
             }
 
             @Override
             public void bytesTransferred(@NonNull DataSource dataSource, long bytes) {
                 bytesTransferred += bytes;
-                for (TransferListener l : transferListeners) l.bytesTransferred(M3u8FilterDataSource.this, bytes);
+                for (DataSource.TransferListener l : transferListeners) l.bytesTransferred(M3u8FilterDataSource.this, bytes);
             }
         });
     }
@@ -129,12 +129,12 @@ public class M3u8FilterDataSource implements DataSource {
     }
 
     @Override
-    public void addTransferListener(@NonNull TransferListener listener) {
+    public void addTransferListener(@NonNull DataSource.TransferListener listener) {
         transferListeners.add(listener);
     }
 
     @Override
-    public void removeTransferListener(@NonNull TransferListener listener) {
+    public void removeTransferListener(@NonNull DataSource.TransferListener listener) {
         transferListeners.remove(listener);
     }
 
