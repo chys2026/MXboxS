@@ -8,6 +8,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.C;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.TransferListener;
 
 import com.ssmhdssmhd.mxboxs.setting.Setting;
 import com.github.catvod.net.OkHttp;
@@ -38,7 +39,7 @@ public class M3u8FilterDataSource implements DataSource {
     private int readPosition;
     private boolean servingFiltered;
     @Nullable private Uri currentUri;
-    private final List<DataSource.TransferListener> transferListeners = new ArrayList<>();
+    private final List<TransferListener> transferListeners = new ArrayList<>();
     private long bytesTransferred;
 
     public M3u8FilterDataSource(DataSource upstream, @Nullable String m3u8Url,
@@ -46,21 +47,26 @@ public class M3u8FilterDataSource implements DataSource {
         this.upstream = upstream;
         this.m3u8Url = m3u8Url;
         this.headers = headers;
-        upstream.addTransferListener(new DataSource.TransferListener() {
+        upstream.addTransferListener(new TransferListener() {
             @Override
-            public void transferStarted(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec) {
-                for (DataSource.TransferListener l : transferListeners) l.transferStarted(M3u8FilterDataSource.this, dataSpec);
+            public void onTransferInitializing(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec, boolean cacheRead) {
+                for (TransferListener l : transferListeners) l.onTransferInitializing(M3u8FilterDataSource.this, dataSpec, cacheRead);
             }
 
             @Override
-            public void transferEnded(@NonNull DataSource dataSource) {
-                for (DataSource.TransferListener l : transferListeners) l.transferEnded(M3u8FilterDataSource.this);
+            public void onTransferStart(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec, boolean cacheRead) {
+                for (TransferListener l : transferListeners) l.onTransferStart(M3u8FilterDataSource.this, dataSpec, cacheRead);
             }
 
             @Override
-            public void bytesTransferred(@NonNull DataSource dataSource, long bytes) {
+            public void onBytesTransferred(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec, boolean cacheRead, int bytes) {
                 bytesTransferred += bytes;
-                for (DataSource.TransferListener l : transferListeners) l.bytesTransferred(M3u8FilterDataSource.this, bytes);
+                for (TransferListener l : transferListeners) l.onBytesTransferred(M3u8FilterDataSource.this, dataSpec, cacheRead, bytes);
+            }
+
+            @Override
+            public void onTransferEnd(@NonNull DataSource dataSource, @NonNull DataSpec dataSpec, boolean cacheRead) {
+                for (TransferListener l : transferListeners) l.onTransferEnd(M3u8FilterDataSource.this, dataSpec, cacheRead);
             }
         });
     }
@@ -129,12 +135,12 @@ public class M3u8FilterDataSource implements DataSource {
     }
 
     @Override
-    public void addTransferListener(@NonNull DataSource.TransferListener listener) {
+    public void addTransferListener(@NonNull TransferListener listener) {
         transferListeners.add(listener);
     }
 
     @Override
-    public void removeTransferListener(@NonNull DataSource.TransferListener listener) {
+    public void removeTransferListener(@NonNull TransferListener listener) {
         transferListeners.remove(listener);
     }
 
