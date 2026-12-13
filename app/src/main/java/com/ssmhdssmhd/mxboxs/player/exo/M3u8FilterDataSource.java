@@ -1,5 +1,6 @@
 package com.ssmhdssmhd.mxboxs.player.exo;
 
+import android.net.Uri;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -34,6 +35,7 @@ public class M3u8FilterDataSource implements DataSource {
     @Nullable private byte[] filteredBytes;
     private int readPosition;
     private boolean servingFiltered;
+    @Nullable private Uri currentUri;
 
     public M3u8FilterDataSource(DataSource upstream, @Nullable String m3u8Url,
                                 @NonNull Map<String, String> headers) {
@@ -53,6 +55,7 @@ public class M3u8FilterDataSource implements DataSource {
 
     @Override
     public long open(@NonNull DataSpec dataSpec) throws IOException {
+        currentUri = dataSpec.uri;
         if (m3u8Url != null && dataSpec.position == 0 && m3u8Url.equals(dataSpec.uri.toString())) {
             byte[] bytes = fetchAndFilter(m3u8Url, dataSpec);
             if (bytes != null) {
@@ -86,9 +89,23 @@ public class M3u8FilterDataSource implements DataSource {
             filteredBytes = null;
             readPosition = 0;
             servingFiltered = false;
+            currentUri = null;
             return;
         }
         upstream.close();
+    }
+
+    @Override
+    public @Nullable Uri getUri() {
+        if (servingFiltered) return currentUri;
+        // Delegate to upstream if it supports getUri
+        try {
+            java.lang.reflect.Method m = upstream.getClass().getMethod("getUri");
+            Object result = m.invoke(upstream);
+            return result instanceof Uri ? (Uri) result : null;
+        } catch (Exception e) {
+            return currentUri;
+        }
     }
 
     private @Nullable byte[] fetchAndFilter(String url, DataSpec dataSpec) {

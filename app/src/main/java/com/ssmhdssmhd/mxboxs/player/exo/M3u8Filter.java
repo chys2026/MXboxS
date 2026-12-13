@@ -684,7 +684,7 @@ public final class M3u8Filter {
                 && frameRate * duration.intValue() >= duration.intValue();
     }
 
-    private static boolean keepEndList(String original, @Nullable String result) {
+    private static @Nullable String keepEndList(String original, @Nullable String result) {
         if (result == null) return null;
         if (!hasEndList(original) || hasEndList(result)) return result;
         return result + (result.endsWith("\n") ? "" : "\n") + TAG_ENDLIST + "\n";

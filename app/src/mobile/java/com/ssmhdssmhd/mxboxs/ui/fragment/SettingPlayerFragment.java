@@ -208,22 +208,19 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
 
     private void onCustomFilterSnippets(View view) {
         String current = Setting.getCustomFilterSnippets();
+        android.widget.EditText et = new android.widget.EditText(requireActivity());
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        et.setMinLines(4);
+        et.setMaxLines(12);
+        et.setText(current);
+        et.setSelection(current == null ? 0 : current.length());
+        et.setPadding(32, 16, 32, 0);
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireActivity())
                 .setTitle(R.string.player_custom_filter_snippets)
                 .setMessage(R.string.player_custom_filter_snippets_hint)
-                .setView(new android.widget.EditText(requireActivity()) {{
-                    setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-                    setMinLines(4);
-                    setMaxLines(12);
-                    setText(current);
-                    setSelection(current == null ? 0 : current.length());
-                    setPadding(32, 16, 32, 0);
-                }})
+                .setView(et)
                 .setPositiveButton(R.string.dialog_positive, (d, w) -> {
-                    android.widget.EditText et = d.findViewById(android.R.id.custom);
-                    if (et != null) {
-                        Setting.putCustomFilterSnippets(et.getText().toString());
-                    }
+                    Setting.putCustomFilterSnippets(et.getText().toString());
                     updateCustomFilterSnippetsText();
                 })
                 .setNegativeButton(R.string.dialog_negative, null)
