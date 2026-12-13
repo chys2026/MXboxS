@@ -20,6 +20,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.io.InterruptedIOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -118,10 +119,17 @@ abstract class BaseConfig {
         JsonElement element = object.get(key);
         if (element.isJsonObject()) return new JsonArray();
         if (element.isJsonPrimitive()) element = fetch(element.getAsString());
+        List<Future<JsonArray>> futures = new ArrayList<>();
         JsonArray result = new JsonArray();
         for (JsonElement item : element.getAsJsonArray()) {
-            if (item.isJsonPrimitive()) result.addAll(fetch(item.getAsString()));
+            if (item.isJsonPrimitive()) futures.add(Task.largeExecutor().submit(() -> fetch(item.getAsString())));
             else if (item.isJsonObject()) result.add(item);
+        }
+        for (Future<JsonArray> future : futures) {
+            try {
+                result.addAll(future.get());
+            } catch (Exception ignored) {
+            }
         }
         return result;
     }
