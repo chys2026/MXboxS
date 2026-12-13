@@ -73,16 +73,8 @@ public class Startup implements Initializer<Void> {
                         .build()
         ));
 
-        // ========== 3. EventBus（优先用 EventIndex，失败 fallback 默认） ==========
-        try {
-            EventBus.builder()
-                    .addIndex(new com.ssmhdssmhd.mxboxs.event.EventIndex())
-                    .installDefaultEventBus();
-        } catch (Exception e) {
-            try {
-                EventBus.builder().installDefaultEventBus();
-            } catch (Throwable ignored) {}
-        }
+        // ========== 3. EventBus ==========
+        EventBus.builder().installDefaultEventBus();
 
         // ========== 4. OkHttp DoH ==========
         try {

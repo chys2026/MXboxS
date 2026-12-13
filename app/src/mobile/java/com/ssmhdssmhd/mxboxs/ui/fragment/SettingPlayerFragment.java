@@ -223,12 +223,6 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
         mBinding.customFilterSnippetsText.setText(count > 0 ? getString(R.string.custom_filter_configured, count) : "—");
     }
 
-    @Override
-    public void onHiddenChanged(boolean hidden) {
-        super.onHiddenChanged(hidden);
-        if (!hidden && mBinding != null) updateCustomFilterSnippetsText();
-    }
-
     private void setTunnel(View view) {
         PlayerSetting.putTunnel(!PlayerSetting.isTunnel());
         mBinding.tunnelText.setText(Setting.getSwitch(PlayerSetting.isTunnel()));
@@ -279,6 +273,10 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
 
     @Override
     public void onHiddenChanged(boolean hidden) {
-        if (!hidden) initView();
+        super.onHiddenChanged(hidden);
+        if (!hidden) {
+            initView();
+            updateCustomFilterSnippetsText();
+        }
     }
 }
