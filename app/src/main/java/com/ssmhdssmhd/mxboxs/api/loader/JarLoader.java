@@ -3,7 +3,6 @@ package com.ssmhdssmhd.mxboxs.api.loader;
 import android.content.Context;
 
 import com.ssmhdssmhd.mxboxs.App;
-import com.ssmhdssmhd.mxboxs.api.SpiderContext;
 import com.ssmhdssmhd.mxboxs.utils.Download;
 import com.ssmhdssmhd.mxboxs.utils.UrlUtil;
 import com.github.catvod.crawler.Spider;
@@ -66,7 +65,7 @@ public class JarLoader {
         try {
             Class<?> clz = loader.loadClass("com.github.catvod.spider.Init");
             Method method = clz.getMethod("init", Context.class);
-            method.invoke(clz, SpiderContext.get());
+            method.invoke(clz, App.get());
         } catch (Throwable e) {
             e.printStackTrace();
         }
@@ -129,7 +128,7 @@ public class JarLoader {
             if (loader == null) return null;
             Spider spider = (Spider) loader.loadClass("com.github.catvod.spider." + api.split("csp_")[1]).newInstance();
             spider.siteKey = key;
-            spider.init(SpiderContext.get(), ext);
+            spider.init(App.get(), ext);
             return spider;
         } catch (Throwable e) {
             e.printStackTrace();
