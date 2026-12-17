@@ -26,8 +26,8 @@ public class Util {
 
     public static final String OKHTTP = "okhttp/" + OkHttp.VERSION;
     // 订阅接口按 UA 识别客户端，不在原版「影视」「OK影视」白名单内会被判为非原版，
-    // 从而降级网盘播放并让直播不稳定。这里固定为原版客户端发送的标识。
-    public static final String CLIENT_UA = "okhttp/5.5.1";
+    // 从而降级网盘播放并让直播不稳定。取 motao123/webtv（WebHomeTV）向接口发出的标识。
+    public static final String CLIENT_UA = "okhttp/5.5.0";
     public static final String CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36";
     public static final int URL_SAFE = Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP;
 

@@ -25,7 +25,7 @@ public final class ClientIdentity {
     private static final String TAG = "ClientIdentity";
     private static final String PREF = "client_ua";
     private static final String MARKER = "不是原版";
-    private static final String[] CANDIDATES = {"okhttp/5.5.1", "okhttp/5.4.0", "okhttp/5.0.0-alpha.14", "okhttp/4.12.0", "okhttp/3.12.13"};
+    private static final String[] CANDIDATES = {"okhttp/5.5.0", "okhttp/5.5.1", "okhttp/5.4.0", "okhttp/5.0.0-alpha.14", "okhttp/4.12.0", "okhttp/3.12.13"};
 
     private ClientIdentity() {
     }
