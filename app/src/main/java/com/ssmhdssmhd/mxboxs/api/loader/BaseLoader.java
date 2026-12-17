@@ -19,12 +19,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import dalvik.system.DexClassLoader;
 
 public class BaseLoader {
 
-    private static final int WARM_JS = 5;
+    private final ExecutorService warm = Executors.newFixedThreadPool(2, r -> new Thread(r, "loader-warm"));
 
     private JarLoader jarLoader;
     private PyLoader pyLoader;
@@ -129,28 +131,31 @@ public class BaseLoader {
     }
 
     /**
-     * 配置加载完成后提前把站点要用的运行时准备好：jar 并发下载并预编译 dex，
-     * Python 运行时先用后台线程拉起，JS 源只预热前几个，避免一次创建过多上下文。
+     * 配置加载完成后在独立线程池里预热：jar 提前下载并预编译 dex，Python / JS 运行时提前拉起。
+     * 只准备运行时，不预先创建站点 spider，避免预热失败影响站点后续正常加载。
      */
     public void preload(List<Site> sites) {
         if (sites == null || sites.isEmpty()) return;
-        Task.execute(() -> warm(sites));
+        warm.execute(() -> warm(sites));
     }
 
     private void warm(List<Site> sites) {
         Set<String> jars = new LinkedHashSet<>();
-        for (Site site : sites) if (isCsp(site.getApi()) && !TextUtils.isEmpty(site.getJar())) jars.add(site.getJar());
-        for (String jar : jars) Task.submit(() -> jar().parseJar(Util.md5(jar), jar));
         boolean hasPy = false;
-        int js = 0;
+        boolean hasJs = false;
         for (Site site : sites) {
-            if (isPy(site.getApi())) hasPy = true;
-            else if (isJs(site.getApi()) && js < WARM_JS) {
-                js++;
-                Task.submit(() -> js().getSpider(site.getKey(), site.getApi(), site.getExt(), site.getJar()));
+            String api = site.getApi();
+            if (isCsp(api)) {
+                if (!TextUtils.isEmpty(site.getJar())) jars.add(site.getJar());
+            } else if (isPy(api)) {
+                hasPy = true;
+            } else if (isJs(api)) {
+                hasJs = true;
             }
         }
-        if (hasPy) Task.submit(this::py);
+        for (String jar : jars) warm.execute(() -> jar().parseJar(Util.md5(jar), jar));
+        if (hasPy) warm.execute(this::py);
+        if (hasJs) warm.execute(this::js);
     }
 
     private static class Loader {

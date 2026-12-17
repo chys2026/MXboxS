@@ -32,17 +32,22 @@ public class JsLoader {
     }
 
     public Spider getSpider(String key, String api, String ext, String jar) {
-        return spiders.computeIfAbsent(key, k -> {
-            try {
-                Spider spider = loader.spider(api, BaseLoader.get().dex(jar));
-                spider.siteKey = key;
-                spider.init(com.ssmhdssmhd.mxboxs.api.SpiderContext.get(), ext);
-                return spider;
-            } catch (Throwable e) {
-                e.printStackTrace();
-                return new SpiderNull();
-            }
-        });
+        Spider cached = spiders.get(key);
+        if (cached != null) return cached;
+        Spider created = spiders.computeIfAbsent(key, k -> create(key, api, ext, jar));
+        return created == null ? new SpiderNull() : created;
+    }
+
+    private Spider create(String key, String api, String ext, String jar) {
+        try {
+            Spider spider = loader.spider(api, BaseLoader.get().dex(jar));
+            spider.siteKey = key;
+            spider.init(com.ssmhdssmhd.mxboxs.api.SpiderContext.get(), ext);
+            return spider;
+        } catch (Throwable e) {
+            e.printStackTrace();
+            return null;
+        }
     }
 
     public Object[] proxy(Map<String, String> params) throws Exception {

@@ -30,17 +30,22 @@ public class PyLoader {
     }
 
     public Spider getSpider(String key, String api, String ext) {
-        return spiders.computeIfAbsent(key, k -> {
-            try {
-                Spider spider = loader.spider(api);
-                spider.siteKey = key;
-                spider.init(com.ssmhdssmhd.mxboxs.api.SpiderContext.get(), ext);
-                return spider;
-            } catch (Throwable e) {
-                e.printStackTrace();
-                return new SpiderNull();
-            }
-        });
+        Spider cached = spiders.get(key);
+        if (cached != null) return cached;
+        Spider created = spiders.computeIfAbsent(key, k -> create(key, api, ext));
+        return created == null ? new SpiderNull() : created;
+    }
+
+    private Spider create(String key, String api, String ext) {
+        try {
+            Spider spider = loader.spider(api);
+            spider.siteKey = key;
+            spider.init(com.ssmhdssmhd.mxboxs.api.SpiderContext.get(), ext);
+            return spider;
+        } catch (Throwable e) {
+            e.printStackTrace();
+            return null;
+        }
     }
 
     public Object[] proxy(Map<String, String> params) throws Exception {
