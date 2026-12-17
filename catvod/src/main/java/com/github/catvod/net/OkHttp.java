@@ -33,12 +33,13 @@ import okhttp3.logging.HttpLoggingInterceptor;
 public class OkHttp {
 
     private static final long TIMEOUT = TimeUnit.SECONDS.toMillis(30);
+    private static volatile String userAgent = Util.CLIENT_UA;
     // 请求未自带 UA 时（例如订阅配置、爬虫、站点请求）按原版客户端标识发出，
     // 否则 OkHttp 会带上自身版本号，被接口识别为非原版客户端。
     private static final Interceptor UA = chain -> {
         Request request = chain.request();
         if (request.header("User-Agent") != null) return chain.proceed(request);
-        return chain.proceed(request.newBuilder().header("User-Agent", Util.CLIENT_UA).build());
+        return chain.proceed(request.newBuilder().header("User-Agent", userAgent).build());
     };
 
     private ResponseInterceptor responseInterceptor;
@@ -52,6 +53,14 @@ public class OkHttp {
 
     public static OkHttp get() {
         return Loader.INSTANCE;
+    }
+
+    public static String getUserAgent() {
+        return userAgent;
+    }
+
+    public static void setUserAgent(String ua) {
+        if (ua != null && !ua.isEmpty()) userAgent = ua;
     }
 
     public static OkDns dns() {

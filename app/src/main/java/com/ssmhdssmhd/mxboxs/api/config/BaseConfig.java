@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import com.ssmhdssmhd.mxboxs.App;
 import com.ssmhdssmhd.mxboxs.R;
+import com.ssmhdssmhd.mxboxs.api.ClientIdentity;
 import com.ssmhdssmhd.mxboxs.bean.Config;
 import com.ssmhdssmhd.mxboxs.event.ConfigEvent;
 import com.ssmhdssmhd.mxboxs.impl.Callback;
@@ -91,7 +92,9 @@ abstract class BaseConfig {
         try {
             Server.get().start();
             OkHttp.cancel(getTag());
+            ClientIdentity.apply();
             load(config);
+            if (ClientIdentity.rejected(config.getNotice()) && ClientIdentity.resolve(config.getUrl())) load(config);
             if (taskId.get() != id) return;
             if (config.equals(this.config)) config.update();
             App.post(() -> Notify.show(config.getNotice()));

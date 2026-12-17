@@ -8,6 +8,7 @@ import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Util;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -24,11 +25,21 @@ public class Decoder {
 
     public static String getJson(String url, String tag) throws Exception {
         try (Response res = OkHttp.newCall(url, tag).execute()) {
-            HttpUrl httpUrl = res.request().url();
-            int size = HttpUrl.parse(url).querySize();
-            if (httpUrl.querySize() == size) url = httpUrl.toString();
-            return verify(url, res.body().string());
+            return read(res, url);
         }
+    }
+
+    public static String getJson(String url, String tag, String ua) throws Exception {
+        try (Response res = OkHttp.newCall(url, Map.of("User-Agent", ua)).execute()) {
+            return read(res, url);
+        }
+    }
+
+    private static String read(Response res, String url) throws Exception {
+        HttpUrl httpUrl = res.request().url();
+        int size = HttpUrl.parse(url).querySize();
+        if (httpUrl.querySize() == size) url = httpUrl.toString();
+        return verify(url, res.body().string());
     }
 
     private static String verify(String url, String data) throws Exception {
