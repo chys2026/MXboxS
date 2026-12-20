@@ -1,49 +1,30 @@
 package com.ssmhdssmhd.mxboxs.player.exo;
 
-import androidx.annotation.Nullable;
 import android.util.Log;
+
+import androidx.annotation.Nullable;
 
 import com.ssmhdssmhd.mxboxs.setting.Setting;
 
-import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URL;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * M3U8 广告过滤核心：在 ExoPlayer 解析清单前对文本做两轮净化。
- * 移植自 whitebox M3u8.purify()，增加自定义正则片段消费。
- */
+/** HLS media-playlist ad detection and removal. */
 public final class M3u8Filter {
 
     private static final String TAG = "M3u8Filter";
+    private static final Pattern EXTINF = Pattern.compile("^#EXTINF:([0-9]+(?:\\.[0-9]+)?)");
+    private static final Pattern AD_URI = Pattern.compile("(?i)(^|[/?&=_.-])(adjump|ads?|adv|advert(?:isement|ising)?|commercial|preroll|pre-roll|midroll|mid-roll|postroll|post-roll|sponsor|vast|vmap|interstitial|bumper)([/?&=_.-]|$)");
+    private static final String[] AD_HOSTS = {"doubleclick.net", "googlesyndication.com", "adservice.", "adserver.", "adsystem.", "moatads.com", "scorecardresearch.com", "quantserve.com"};
 
-    private static final String TAG_DISCONTINUITY = "#EXT-X-DISCONTINUITY";
-    private static final String TAG_MEDIA_DURATION = "#EXTINF";
-    private static final String TAG_ENDLIST = "#EXT-X-ENDLIST";
-    private static final String TAG_KEY = "#EXT-X-KEY";
-    private static final String TAG_MAP = "#EXT-X-MAP";
-    private static final String TAG_CUE_OUT = "#EXT-X-CUE-OUT";
-    private static final String TAG_CUE_IN = "#EXT-X-CUE-IN";
-    private static final String TAG_DATERANGE = "#EXT-X-DATERANGE";
-
-    private static final Pattern REGEX_MEDIA_DURATION = Pattern.compile("#EXTINF:([\\d.]+)\\b");
-    private static final Pattern REGEX_X_DISCONTINUITY = Pattern.compile(
-            "#EXT-X-DISCONTINUITY[\\s\\S]*?(?=#EXT-X-DISCONTINUITY|$)");
-
-    private static final Pattern REGEX_AD_SEGMENT_URI = Pattern.compile(
-            "(?i)(^|[/?&=_.-])(ads?|adv|advert(ise(ment)?)?|commercial|preroll|pre-roll|midroll|mid-roll|postroll|post-roll|sponsor|scte|vast|vmap|interstitial|bumper)([/?&=_.-]|$)"
-    );
-
-    private static final String[] AD_DOMAIN_KEYWORDS = {
-            "adservice", "adserver", "adsystem", "doubleclick", "googlesyndication",
-            "advertising", "2mdn.net", "moatads", "scorecardresearch", "quantserve"
-    };
+    private M3u8Filter() {}
 
     public static final class Result {
         @Nullable public final String content;
@@ -56,759 +37,314 @@ public final class M3u8Filter {
             this.filtered = filtered;
         }
 
-        @Override
-        public String toString() {
+        @Override public String toString() {
             return "Result{filtered=" + filtered + ", removed=" + removedSegments + "}";
         }
     }
 
-    /**
-     * 主入口：对 M3U8 清单文本做广告净化。
-     *
-     * @param baseUrl   原始 M3U8 URL（用于解析相对路径 TS 段）
-     * @param m3u8Text  完整 M3U8 文本
-     * @return 净化结果；若无需过滤则 content 为原文、filtered=false
-     */
-    public static Result purify(@Nullable String baseUrl, @Nullable String m3u8Text) {
-        if (m3u8Text == null || m3u8Text.length() == 0) return new Result(null, 0, false);
-        if (m3u8Text.startsWith("\ufeff")) m3u8Text = m3u8Text.substring(1);
-        if (!m3u8Text.startsWith("#EXTM3U")) return new Result(m3u8Text, 0, false);
+    public static Result purify(@Nullable String baseUrl, @Nullable String text) {
+        if (text == null || text.isEmpty()) return new Result(text, 0, false);
+        if (text.startsWith("\ufeff")) text = text.substring(1);
+        if (!text.startsWith("#EXTM3U") || isMasterPlaylist(text)) return new Result(text, 0, false);
 
-        int totalSegments = countSegments(m3u8Text);
-        int[] adCount = {0};
-
-        String result = removeMinorityUrl(baseUrl, m3u8Text, adCount);
-        if (result == null || adCount[0] == 0) {
-            result = applyAdRegex(baseUrl, m3u8Text, adCount);
-        } else {
-            result = applyAdRegex(baseUrl, result, adCount);
-        }
-
-        result = keepEndList(m3u8Text, result);
-
-        if (totalSegments > 0 && adCount[0] > totalSegments * 0.3) {
-            Log.w(TAG, "suspicious removal ratio " + adCount[0] + "/" + totalSegments + ", fallback to original");
-            return new Result(m3u8Text, 0, false);
-        }
-
-        if (adCount[0] > 0 && !isPlayableMediaPlaylist(result)) {
-            Log.w(TAG, "invalid playlist after filter, fallback to original");
-            return new Result(m3u8Text, 0, false);
-        }
-
-        boolean filtered = adCount[0] > 0 && !m3u8Text.equals(result);
-        if (filtered) Log.i(TAG, "purified: removed " + adCount[0] + " segments");
-        return new Result(result, adCount[0], filtered);
-    }
-
-    // ---- 第一轮：少数派 CDN 剔除 ----
-
-    private static @Nullable String removeMinorityUrl(@Nullable String baseUrl, String m3u8, int[] adCount) {
-        String[] lines = splitLines(m3u8);
-        HashMap<String, Integer> preUrlMap = new HashMap<>();
-
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.length() == 0 || trimmed.charAt(0) == '#') continue;
-            String absoluteUrl = toAbsoluteUrl(baseUrl, trimmed);
-            int ilast = absoluteUrl.lastIndexOf('.');
-            if (ilast <= 4) continue;
-            String preUrl = absoluteUrl.substring(0, ilast - 4);
-            preUrlMap.put(preUrl, preUrlMap.getOrDefault(preUrl, 0) + 1);
-        }
-
-        if (preUrlMap.size() <= 1) return null;
-
-        boolean domainFiltering = false;
-        if (maxPercent(preUrlMap) < 0.8) {
-            preUrlMap.clear();
-            for (String line : lines) {
-                String trimmed = line.trim();
-                if (trimmed.length() == 0 || trimmed.charAt(0) == '#') continue;
-                String absoluteUrl = toAbsoluteUrl(baseUrl, trimmed);
-                if (!absoluteUrl.startsWith("http://") && !absoluteUrl.startsWith("https://")) return null;
-                int ifirst = absoluteUrl.indexOf('/', 9);
-                if (ifirst <= 0) continue;
-                String host = absoluteUrl.substring(0, ifirst);
-                preUrlMap.put(host, preUrlMap.getOrDefault(host, 0) + 1);
-            }
-            if (preUrlMap.size() <= 1) return null;
-            if (maxPercent(preUrlMap) < 0.8) return null;
-            boolean allExceed = true;
-            for (int c : preUrlMap.values()) { if (c <= 15) { allExceed = false; break; } }
-            if (allExceed) return null;
-            domainFiltering = true;
-        }
-
-        int maxTimes = 0;
-        String maxKey = "";
-        for (Map.Entry<String, Integer> e : preUrlMap.entrySet()) {
-            if (e.getValue() > maxTimes) { maxTimes = e.getValue(); maxKey = e.getKey(); }
-        }
-        if (maxTimes == 0) return null;
-
-        int totalSegments = countSegments(m3u8);
-        StringBuilder filtered = new StringBuilder();
-        List<String> pendingTags = new ArrayList<>();
-        int removed = 0;
-
-        for (String line : lines) {
-            String item = line.trim();
-            if (item.length() == 0) {
-                if (pendingTags.isEmpty()) filtered.append(line).append('\n');
-                else pendingTags.add(line);
-                continue;
-            }
-            if (item.charAt(0) == '#') {
-                if (isSegmentTag(item)) pendingTags.add(line);
-                else {
-                    for (String p : pendingTags) filtered.append(p).append('\n');
-                    pendingTags.clear();
-                    filtered.append(line).append('\n');
-                }
-                continue;
-            }
-            String absoluteUrl = toAbsoluteUrl(baseUrl, item);
-            if (shouldKeep(absoluteUrl, domainFiltering, maxKey, preUrlMap)) {
-                for (String p : pendingTags) filtered.append(p).append('\n');
-                pendingTags.clear();
-                filtered.append(absoluteUrl).append('\n');
-            } else {
-                pendingTags.clear();
-                removed++;
-            }
-        }
-        for (String p : pendingTags) filtered.append(p).append('\n');
-
-        adCount[0] += removed;
-        if (totalSegments > 0 && removed > totalSegments * 0.3) {
-            adCount[0] -= removed;
-            return null;
-        }
-        return filtered.toString();
-    }
-
-    // ---- 第二轮：广告正则扫描（含自定义片段）----
-
-    private static String applyAdRegex(@Nullable String baseUrl, String m3u8, int[] adCount) {
-        m3u8 = resolveContent(baseUrl, m3u8);
-        m3u8 = cleanCommonAdMarkers(m3u8, adCount);
-
-        if (hasEndList(m3u8) && m3u8.contains(TAG_DISCONTINUITY)) {
-            m3u8 = cleanDecimalPrecisionGroups(m3u8, adCount);
-            m3u8 = cleanFrameRateGroups(m3u8, adCount);
-        }
-
-        int before = adCount[0];
-        m3u8 = cleanDiscontinuityGroups(m3u8, adCount);
-        if (adCount[0] == before) {
-            m3u8 = applyCustomSnippets(m3u8, adCount);
-        }
-        return applyCustomRules(baseUrl, m3u8, adCount);
-    }
-
-    private static String applyCustomRules(@Nullable String baseUrl, String m3u8, int[] adCount) {
-        List<Setting.CustomFilterRule> rules = Setting.getCustomFilterRules();
-        if (rules.isEmpty()) return m3u8;
-        int before = adCount[0];
-        String[] lines = splitLines(m3u8);
-        StringBuilder filtered = new StringBuilder();
-        List<String> pendingTags = new ArrayList<>();
-        for (String line : lines) {
-            String item = line.trim();
-            if (item.isEmpty()) {
-                if (pendingTags.isEmpty()) filtered.append(line).append('\n');
-                else pendingTags.add(line);
-            } else if (item.charAt(0) == '#') {
-                if (isSegmentTag(item)) pendingTags.add(line);
-                else if (!pendingTags.isEmpty()) pendingTags.add(line);
-                else filtered.append(line).append('\n');
-            } else {
-                String absoluteUrl = toAbsoluteUrl(baseUrl, item);
-                boolean blocked = false;
-                String lowerUrl = absoluteUrl.toLowerCase(java.util.Locale.ROOT);
-                for (Setting.CustomFilterRule rule : rules) {
-                    if (rule.type == Setting.CustomFilterRule.DOMAIN) {
-                        String host = getHost(absoluteUrl).toLowerCase(java.util.Locale.ROOT);
-                        String domain = rule.value.toLowerCase(java.util.Locale.ROOT);
-                        blocked = host.equals(domain) || host.endsWith("." + domain);
-                    } else {
-                        blocked = lowerUrl.contains(rule.value.toLowerCase(java.util.Locale.ROOT));
-                    }
-                    if (blocked) break;
-                }
-                if (blocked) {
-                    pendingTags.clear();
-                    adCount[0]++;
-                } else {
-                    for (String tag : pendingTags) filtered.append(tag).append('\n');
-                    pendingTags.clear();
-                    filtered.append(line).append('\n');
-                }
-            }
-        }
-        for (String tag : pendingTags) filtered.append(tag).append('\n');
-        if (adCount[0] == before) return m3u8;
-        if (!isPlayableMediaPlaylist(filtered.toString())) {
-            adCount[0] = before;
-            return m3u8;
-        }
-        return filtered.toString();
-    }
-
-    private static String getHost(String url) {
-        try {
-            return new java.net.URI(url).getHost() == null ? url : new java.net.URI(url).getHost();
-        } catch (Exception e) {
-            return url;
-        }
-    }
-
-    /** 把用户自定义正则片段逐行应用，命中即整段删除。 */
-    private static String applyCustomSnippets(String m3u8, int[] adCount) {
-        String snippets = Setting.getCustomFilterSnippets();
-        if (snippets == null || snippets.trim().isEmpty()) return m3u8;
-
-        for (String raw : snippets.split("\n")) {
-            String line = raw.trim();
-            if (line.isEmpty() || line.startsWith("#")) continue;
-            try {
-                Pattern p = Pattern.compile(line, Pattern.MULTILINE);
-                Matcher m = p.matcher(m3u8);
-                while (m.find()) {
-                    String matched = m.group();
-                    Matcher durM = REGEX_MEDIA_DURATION.matcher(matched);
-                    int cnt = 0;
-                    while (durM.find()) cnt++;
-                    m3u8 = m3u8.replace(matched, "");
-                    adCount[0] += cnt;
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "invalid custom snippet: " + line, e);
-            }
-        }
-        return m3u8;
-    }
-
-    private static String cleanCommonAdMarkers(String m3u8, int[] adCount) {
-        StringBuilder sb = new StringBuilder();
+        String newline = text.contains("\r\n") ? "\r\n" : "\n";
+        String[] lines = text.split("\\r?\\n", -1);
+        List<String> header = new ArrayList<>();
+        List<Segment> segments = new ArrayList<>();
         List<String> pending = new ArrayList<>();
-        boolean inAdBreak = false;
-        boolean changed = false;
+        List<String> trailer = new ArrayList<>();
+        int group = 0;
+        boolean inCueBreak = false;
+        boolean pendingDiscontinuity = false;
 
-        for (String raw : m3u8.split("\n", -1)) {
-            String item = raw.trim();
-            if (item.length() == 0) {
-                if (pending.isEmpty()) sb.append(raw).append('\n');
+        for (String raw : lines) {
+            String line = raw.trim();
+            if (line.startsWith("#EXT-X-CUE-OUT")) {
+                inCueBreak = true;
+                pending.add(raw);
+                continue;
+            }
+            if (line.startsWith("#EXT-X-DATERANGE") && isAdMarker(line)) {
+                String lower = line.toLowerCase(Locale.ROOT);
+                if (lower.contains("scte35-out")) inCueBreak = true;
+                if (lower.contains("scte35-in")) inCueBreak = false;
+                pending.add(raw);
+                continue;
+            }
+            if (line.startsWith("#EXT-X-CUE-IN")) {
+                pending.add(raw);
+                inCueBreak = false;
+                continue;
+            }
+            if (line.startsWith("#EXT-X-DISCONTINUITY") && !line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE")) {
+                group++;
+                pendingDiscontinuity = true;
+                pending.add(raw);
+                continue;
+            }
+            if (line.isEmpty() || line.startsWith("#")) {
+                if (isSegmentMetadata(line)) pending.add(raw);
+                else if (segments.isEmpty() && pending.isEmpty()) header.add(raw);
                 else pending.add(raw);
                 continue;
             }
-            if (item.startsWith("#")) {
-                if (item.startsWith(TAG_CUE_IN)) {
-                    if (inAdBreak || hasAdSignal(pending)) {
-                        inAdBreak = false;
-                        pending.clear();
-                        changed = true;
-                        continue;
-                    }
-                }
-                if (isAdBreakStart(item)) {
-                    flush(sb, pending);
-                    inAdBreak = true;
-                    pending.add(raw);
-                    changed = true;
-                    continue;
-                }
-                if (inAdBreak) {
-                    pending.add(raw);
-                    changed = true;
-                    continue;
-                }
-                if (isStandaloneAdTag(item)) {
-                    flush(sb, pending);
-                    adCount[0] += 1;
-                    changed = true;
-                    continue;
-                }
-                if (isSegmentTag(item) || isAdSignalTag(item)) {
-                    pending.add(raw);
-                } else {
-                    flush(sb, pending);
-                    sb.append(raw).append('\n');
-                }
-                continue;
-            }
-            if (inAdBreak || hasAdSignal(pending) || isAdSegmentUri(item) || hasAdDomain(item)) {
-                pending.clear();
-                adCount[0] += 1;
-                changed = true;
-                continue;
-            }
-            flush(sb, pending);
-            sb.append(raw).append('\n');
+
+            double duration = durationOf(pending);
+            Segment segment = new Segment(raw, pending, duration, group);
+            segment.discontinuityBefore = pendingDiscontinuity;
+            segment.ad = inCueBreak || hasCueOut(pending) || hasAdUri(baseUrl, line) || hasAdMarker(pending);
+            segments.add(segment);
+            pendingDiscontinuity = false;
+            pending = new ArrayList<>();
         }
-        if (!inAdBreak) flush(sb, pending);
-        return changed ? sb.toString() : m3u8;
-    }
-
-    // ---- 小数精度检测 ----
-
-    private static String cleanDecimalPrecisionGroups(String m3u8, int[] adCount) {
-        List<Group> groups = buildGroups(m3u8);
-        if (groups.size() < 2) return m3u8;
-
-        Map<Integer, Integer> precisionCounts = new HashMap<>();
-        int totalSegments = 0;
-        for (Group g : groups) {
-            for (String raw : g.lines) {
-                int prec = getDecimalPrecision(raw);
-                if (prec < 0) continue;
-                totalSegments++;
-                precisionCounts.put(prec, precisionCounts.getOrDefault(prec, 0) + 1);
-            }
+        if (!pending.isEmpty()) {
+            if (segments.isEmpty()) header.addAll(pending);
+            else trailer.addAll(pending);
         }
-        if (totalSegments < 8 || precisionCounts.size() < 2) return m3u8;
+        if (segments.isEmpty()) return new Result(text, 0, false);
 
-        int majorPrec = -1, majorCount = 0;
-        for (Map.Entry<Integer, Integer> e : precisionCounts.entrySet()) {
-            if (e.getValue() > majorCount) { majorPrec = e.getKey(); majorCount = e.getValue(); }
+        applyCustomRules(baseUrl, segments);
+        applyDiscontinuityHeuristics(segments);
+
+        int removeCount = 0;
+        double removedDuration = 0;
+        int firstKept = -1;
+        for (int i = 0; i < segments.size(); i++) {
+            Segment segment = segments.get(i);
+            if (segment.ad) {
+                removeCount++;
+                removedDuration += segment.duration;
+            } else if (firstKept < 0) firstKept = i;
         }
-        if (majorPrec < 0 || majorCount * 1.0 / totalSegments < 0.7) return m3u8;
-
-        boolean[] removeGroups = new boolean[groups.size()];
-        int removable = 0;
-        for (int i = 0; i < groups.size(); i++) {
-            Group g = groups.get(i);
-            if (i == groups.size() - 1 || g.segmentCount == 0 || g.segmentCount > 12) continue;
-            int mismatched = 0, total = 0;
-            for (String raw : g.lines) {
-                int prec = getDecimalPrecision(raw);
-                if (prec < 0) continue;
-                total++;
-                if (prec != majorPrec) mismatched++;
-            }
-            if (total > 0 && mismatched == total) {
-                removeGroups[i] = true;
-                removable += g.segmentCount;
-            }
+        if (removeCount == 0 || firstKept < 0 || removeCount > Math.max(1, (int) Math.floor(segments.size() * 0.30))) {
+            return new Result(text, 0, false);
         }
-        if (removable == 0 || removable > totalSegments * 0.3) return m3u8;
 
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < groups.size(); i++) {
-            if (removeGroups[i]) {
-                adCount[0] += groups.get(i).segmentCount;
+        StringBuilder output = new StringBuilder();
+        for (String line : header) {
+            if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+                long sequence = parseLong(line.substring(line.indexOf(':') + 1), 0);
+                int removedBefore = 0;
+                for (int i = 0; i < firstKept; i++) if (segments.get(i).ad) removedBefore++;
+                output.append("#EXT-X-MEDIA-SEQUENCE:").append(sequence + removedBefore).append(newline);
             } else {
-                groups.get(i).appendTo(sb);
+                output.append(line).append(newline);
             }
         }
-        return sb.toString();
-    }
-
-    // ---- 帧率检测 ----
-
-    private static String cleanFrameRateGroups(String m3u8, int[] adCount) {
-        List<Group> groups = buildGroups(m3u8);
-        if (groups.size() < 2) return m3u8;
-
-        int c30 = 0, c25 = 0, c24 = 0;
-        for (Group g : groups) {
-            for (String raw : g.lines) {
-                BigDecimal dur = parseExtInfDuration(raw);
-                if (dur == null) continue;
-                int fr = getExclusiveFrameRate(dur);
-                if (fr == 30) c30++;
-                else if (fr == 25) c25++;
-                else if (fr == 24) c24++;
-            }
-        }
-        int max = Math.max(c30, Math.max(c25, c24));
-        if (max < 2) return m3u8;
-        int masterFrameRate;
-        int winners = (max == c30 ? 1 : 0) + (max == c25 ? 1 : 0) + (max == c24 ? 1 : 0);
-        if (winners != 1) return m3u8;
-        masterFrameRate = max == c30 ? 30 : (max == c25 ? 25 : 24);
-
-        boolean[] removeGroups = new boolean[groups.size()];
-        int removable = 0;
-        for (int i = 0; i < groups.size(); i++) {
-            Group g = groups.get(i);
-            if (i == groups.size() - 1 || g.segmentCount == 0 || g.segmentCount > 12) continue;
-            int matched = 0, mismatched = 0;
-            for (String raw : g.lines) {
-                BigDecimal dur = parseExtInfDuration(raw);
-                if (dur == null) continue;
-                int fr = getExclusiveFrameRate(dur);
-                if (fr == masterFrameRate) matched++;
-                else if (fr != 0) mismatched++;
-            }
-            if (mismatched > 0 && mismatched >= matched) {
-                removeGroups[i] = true;
-                removable += g.segmentCount;
-            }
-        }
-        if (removable == 0) return m3u8;
-
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < groups.size(); i++) {
-            if (removeGroups[i]) adCount[0] += groups.get(i).segmentCount;
-            else groups.get(i).appendTo(sb);
-        }
-        return sb.toString();
-    }
-
-    // ---- DISCONTINUITY 分组过滤 ----
-
-    private static String cleanDiscontinuityGroups(String m3u8, int[] adCount) {
-        List<Group> groups = buildGroups(m3u8);
-        if (groups.size() < 3) return m3u8;
-
-        Group main = null;
-        for (Group g : groups) {
-            if (g.segmentCount == 0) continue;
-            if (main == null || g.score() > main.score()) main = g;
-        }
-        if (main == null || main.segmentCount < 3) return m3u8;
-
-        StringBuilder sb = new StringBuilder();
-        boolean changed = false;
-        for (int i = 0; i < groups.size(); i++) {
-            Group g = groups.get(i);
-            if (g == main || g.segmentCount == 0) {
-                g.appendTo(sb);
+        int written = 0;
+        int removedLeadingDiscontinuities = 0;
+        for (int i = 0; i < firstKept; i++) if (segments.get(i).discontinuityBefore) removedLeadingDiscontinuities++;
+        for (int i = 0; i < segments.size(); i++) {
+            Segment segment = segments.get(i);
+            if (segment.ad) {
+                for (String tag : segment.tags) {
+                    String trimmed = tag.trim();
+                    if (trimmed.startsWith("#EXT-X-KEY:") || trimmed.startsWith("#EXT-X-MAP:")) output.append(tag).append(newline);
+                }
                 continue;
             }
-            boolean shortGroup = g.segmentCount <= 2
-                    || (main.totalDuration > 0 && g.totalDuration > 0
-                        && g.totalDuration < main.totalDuration * 0.18);
-            boolean diffHost = main.host.length() > 0 && g.host.length() > 0
-                    && !main.host.equals(g.host);
-            boolean diffPath = main.pathPrefix.length() > 0 && g.pathPrefix.length() > 0
-                    && !main.pathPrefix.equals(g.pathPrefix);
-            boolean isolated = diffPath && isIsolatedPathChange(groups, i, g);
-            boolean hasAdFeature = g.adLikeCount > 0 || hasAdDomain(g.host) || isAdSegmentUri(g.pathPrefix);
-            boolean adLike = hasAdFeature || diffHost || isolated || (g.segmentCount <= 2 && diffPath);
-            if ((shortGroup || isolated) && adLike) {
-                adCount[0] += g.segmentCount;
-                changed = true;
-            } else {
-                g.appendTo(sb);
+            if (written > 0 && segment.discontinuityBefore) output.append("#EXT-X-DISCONTINUITY").append(newline);
+            for (String line : segment.tags) {
+                String trimmed = line.trim();
+                if (trimmed.startsWith("#EXT-X-CUE") || trimmed.startsWith("#EXT-OATCLS-SCTE35") || trimmed.startsWith("#EXT-X-SCTE35") || isAdMarker(trimmed)) continue;
+                output.append(line).append(newline);
+            }
+            output.append(segment.uri).append(newline);
+            written++;
+        }
+        for (String line : trailer) output.append(line).append(newline);
+        if (removedLeadingDiscontinuities > 0) adjustDiscontinuitySequence(output, removedLeadingDiscontinuities);
+
+        String filtered = output.toString();
+        if (!isPlayable(filtered)) return new Result(text, 0, false);
+        Log.i(TAG, "removed=" + removeCount + ", duration=" + String.format(Locale.ROOT, "%.1f", removedDuration) + "s");
+        return new Result(filtered, removeCount, !text.equals(filtered));
+    }
+
+    private static void applyCustomRules(@Nullable String baseUrl, List<Segment> segments) {
+        List<Setting.CustomFilterRule> rules = Setting.getCustomFilterRules();
+        String snippets = Setting.getCustomFilterSnippets();
+        List<Pattern> patterns = new ArrayList<>();
+        if (snippets != null) for (String raw : snippets.split("\\r?\\n")) {
+            String value = raw.trim();
+            if (value.isEmpty() || value.startsWith("#")) continue;
+            try { patterns.add(Pattern.compile(value, Pattern.CASE_INSENSITIVE)); }
+            catch (Exception e) { Log.w(TAG, "invalid custom filter pattern"); }
+        }
+        for (Segment segment : segments) {
+            String absolute = resolve(baseUrl, segment.uri);
+            String lower = absolute.toLowerCase(Locale.ROOT);
+            String host = hostOf(absolute).toLowerCase(Locale.ROOT);
+            for (Setting.CustomFilterRule rule : rules) {
+                String value = rule.value.toLowerCase(Locale.ROOT);
+                if (rule.type == Setting.CustomFilterRule.DOMAIN
+                        ? (host.equals(value) || host.endsWith("." + value))
+                        : lower.contains(value)) {
+                    segment.ad = true;
+                    break;
+                }
+            }
+            if (!segment.ad) for (Pattern pattern : patterns) {
+                if (pattern.matcher(String.join("\n", segment.tags) + "\n" + segment.uri).find()) {
+                    segment.ad = true;
+                    break;
+                }
             }
         }
-        return changed ? sb.toString() : m3u8;
     }
 
-    // ---- 工具方法 ----
-
-    private static int countSegments(String m3u8) {
-        int count = 0;
-        for (String line : m3u8.split("\n")) {
-            String t = line.trim();
-            if (t.length() > 0 && t.charAt(0) != '#') count++;
+    private static void applyDiscontinuityHeuristics(List<Segment> segments) {
+        Map<Integer, GroupStats> groups = new LinkedHashMap<>();
+        for (Segment segment : segments) {
+            GroupStats stats = groups.get(segment.group);
+            if (stats == null) { stats = new GroupStats(); groups.put(segment.group, stats); }
+            stats.duration += segment.duration;
+            stats.count++;
+            if (hasAdUri(null, segment.uri)) stats.urlHits++;
         }
-        return count;
-    }
-
-    private static double maxPercent(Map<String, Integer> map) {
-        int max = 0, total = 0;
-        for (int v : map.values()) {
-            if (v > max) max = v;
-            total += v;
+        if (groups.size() < 3) return;
+        GroupStats main = null;
+        for (GroupStats stats : groups.values()) if (main == null || stats.duration > main.duration) main = stats;
+        if (main == null || main.duration <= 0) return;
+        List<Double> durations = new ArrayList<>();
+        for (GroupStats stats : groups.values()) durations.add(stats.duration);
+        durations.sort(Double::compareTo);
+        double median = durations.get(durations.size() / 2);
+        for (Map.Entry<Integer, GroupStats> entry : groups.entrySet()) {
+            GroupStats stats = entry.getValue();
+            if (stats == main) continue;
+            boolean shortOutlier = stats.count <= 3 && stats.duration > 0
+                    && stats.duration < Math.min(30.0, main.duration * 0.18);
+            boolean minority = stats.duration < median * 0.35;
+            boolean structuralOutlier = false;
+            if (shortOutlier && minority) {
+                int index = entry.getKey();
+                GroupStats previous = groups.get(index - 1);
+                GroupStats next = groups.get(index + 1);
+                structuralOutlier = previous != null && next != null
+                        && previous.duration >= stats.duration * 3
+                        && next.duration >= stats.duration * 3;
+                if (index == 0 && next != null) structuralOutlier = next.duration >= stats.duration * 3 && stats.duration <= 15;
+                if (index == groups.size() - 1 && previous != null) structuralOutlier = previous.duration >= stats.duration * 3 && stats.duration <= 15;
+            }
+            if (structuralOutlier) {
+                for (Segment segment : segments) if (segment.group == entry.getKey()) segment.ad = true;
+            }
         }
-        return total == 0 ? 0 : max * 1.0 / total;
     }
 
-    private static boolean isSegmentTag(String line) {
-        if (line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE")) return false;
-        return line.startsWith(TAG_MEDIA_DURATION)
-                || line.startsWith("#EXT-X-BYTERANGE")
-                || line.startsWith("#EXT-X-PROGRAM-DATE-TIME")
-                || line.startsWith(TAG_DISCONTINUITY)
-                || line.startsWith("#EXT-X-PART")
-                || line.startsWith("#EXT-X-PRELOAD-HINT");
+    private static boolean isMasterPlaylist(String text) {
+        return text.contains("#EXT-X-STREAM-INF") || text.contains("#EXT-X-I-FRAME-STREAM-INF");
     }
 
-    private static boolean isAdBreakStart(String line) {
-        return line.startsWith(TAG_CUE_OUT);
+    private static boolean isAdMarker(String line) {
+        String lower = line.toLowerCase(Locale.ROOT);
+        return lower.contains("scte35-out") || lower.contains("x-asset-uri") || lower.contains("x-asset-list")
+                || lower.contains("interstitial") || lower.contains("vmap") || lower.contains("vast")
+                || lower.contains("commercial") || lower.contains("advertisement");
     }
 
-    private static boolean isAdSignalTag(String line) {
-        return line.startsWith("#EXT-OATCLS-SCTE35")
-                || line.startsWith("#EXT-X-SCTE35")
-                || line.startsWith("#EXT-X-SPLICEPOINT-SCTE35")
-                || line.startsWith("#EXT-X-CUE")
-                || line.startsWith("#EXT-X-VMAP-AD-BREAK")
-                || line.startsWith("#EXT-X-AD");
-    }
-
-    private static boolean isStandaloneAdTag(String line) {
-        if (!line.startsWith(TAG_DATERANGE)) return false;
-        return isAdLikeText(line) || line.contains("X-ASSET-URI") || line.contains("X-ASSET-LIST");
-    }
-
-    private static boolean isAdLikeText(String line) {
-        String lower = line.toLowerCase();
-        return lower.contains("scte") || lower.contains("cue")
-                || lower.contains("interstitial") || lower.contains("vmap")
-                || lower.contains("vast") || lower.contains("advert")
-                || lower.contains("commercial") || lower.contains("preroll")
-                || lower.contains("midroll") || lower.contains("postroll")
-                || lower.contains("bumper");
-    }
-
-    private static boolean isAdSegmentUri(String line) {
-        return REGEX_AD_SEGMENT_URI.matcher(line).find();
-    }
-
-    private static boolean hasAdDomain(String url) {
-        if (url == null) return false;
-        String lower = url.toLowerCase();
-        for (String kw : AD_DOMAIN_KEYWORDS) {
-            if (lower.contains(kw)) return true;
+    private static boolean hasCueOut(List<String> tags) {
+        for (String tag : tags) {
+            String lower = tag.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("#ext-x-cue-out") || lower.startsWith("#ext-x-cue-out-cont")) return true;
         }
         return false;
     }
 
-    private static boolean hasAdSignal(List<String> pending) {
-        for (String line : pending) {
-            String t = line.trim();
-            if (isAdBreakStart(t) || isAdSignalTag(t)) return true;
+    private static boolean hasAdMarker(List<String> tags) {
+        for (String tag : tags) {
+            String lower = tag.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("#ext-x-cue-out") || lower.startsWith("#ext-x-cue-out-cont")
+                    || lower.startsWith("#ext-oatcls-scte35") || lower.startsWith("#ext-x-scte35")
+                    || lower.startsWith("#ext-x-splicepoint-scte35") || lower.startsWith("#ext-x-vmap-ad-break") || lower.startsWith("#ext-x-ad")
+                    || (lower.startsWith("#ext-x-daterange") && isAdMarker(lower))) return true;
         }
         return false;
     }
 
-    private static void flush(StringBuilder sb, List<String> pending) {
-        for (String line : pending) sb.append(line).append('\n');
-        pending.clear();
+    private static boolean hasAdUri(@Nullable String baseUrl, String uri) {
+        String absolute = resolve(baseUrl, uri).toLowerCase(Locale.ROOT);
+        if (AD_URI.matcher(absolute).find()) return true;
+        for (String host : AD_HOSTS) if (absolute.contains(host)) return true;
+        return false;
     }
 
-    private static String toAbsoluteUrl(@Nullable String base, String url) {
-        if (url == null) return "";
-        String line = url.trim();
-        if (line.length() == 0) return "";
-        if (line.startsWith("http://") || line.startsWith("https://")) return line;
-        if (base == null || base.length() == 0) return line;
-        try {
-            java.net.URL baseUri = new java.net.URL(base);
-            java.net.URL absolute = new java.net.URL(baseUri, line);
-            return absolute.toString();
-        } catch (Exception e) {
-            return line;
-        }
-    }
-
-    private static String resolveContent(@Nullable String baseUrl, String m3u8) {
-        StringBuilder sb = new StringBuilder();
-        for (String line : m3u8.split("\n")) {
-            String t = line.trim();
-            if (t.length() == 0) { sb.append(line).append('\n'); continue; }
-            boolean shouldResolve = (!t.startsWith("#") && !t.startsWith("http"))
-                    || t.startsWith(TAG_KEY) || t.startsWith(TAG_MAP);
-            if (shouldResolve && baseUrl != null && baseUrl.length() > 0) {
-                if (t.startsWith(TAG_KEY) || t.startsWith(TAG_MAP)) {
-                    Matcher m = Pattern.compile("URI=\"(.+?)\"").matcher(t);
-                    if (m.find()) {
-                        String resolved = toAbsoluteUrl(baseUrl, m.group(1));
-                        sb.append(t.replace(m.group(1), resolved)).append('\n');
-                        continue;
-                    }
-                } else if (!t.startsWith("#")) {
-                    sb.append(toAbsoluteUrl(baseUrl, t)).append('\n');
-                    continue;
-                }
-            }
-            sb.append(line).append('\n');
-        }
-        return sb.toString();
-    }
-
-    private static boolean shouldKeep(String absoluteUrl, boolean domainFiltering,
-                                       String maxKey, Map<String, Integer> map) {
-        if (!domainFiltering) return absoluteUrl.startsWith(maxKey);
-        int ifirst = absoluteUrl.indexOf('/', 9);
-        String domain = ifirst > 0 ? absoluteUrl.substring(0, ifirst) : absoluteUrl;
-        int cnt = map.getOrDefault(domain, 0);
-        return domain.equals(maxKey) || cnt > 15;
-    }
-
-    private static boolean isIsolatedPathChange(List<Group> groups, int index, Group group) {
-        String prev = "";
-        for (int i = index - 1; i >= 0; i--) {
-            if (groups.get(i).segmentCount > 0) { prev = groups.get(i).pathPrefix; break; }
-        }
-        String next = "";
-        for (int i = index + 1; i < groups.size(); i++) {
-            if (groups.get(i).segmentCount > 0) { next = groups.get(i).pathPrefix; break; }
-        }
-        return prev.length() > 0 && prev.equals(next) && !prev.equals(group.pathPrefix);
+    private static String resolve(@Nullable String base, String uri) {
+        if (base == null || base.isEmpty()) return uri;
+        try { return new URL(new URL(base), uri).toString(); }
+        catch (Exception e) { return uri; }
     }
 
     private static String hostOf(String url) {
-        if (url == null || (!url.startsWith("http://") && !url.startsWith("https://"))) return "";
-        int start = url.indexOf("://") + 3;
-        int end = url.indexOf('/', start);
-        return end > start ? url.substring(start, end) : url.substring(start);
+        try { String host = new URI(url).getHost(); return host == null ? "" : host; }
+        catch (Exception e) { return ""; }
     }
 
-    private static String pathPrefixOf(String url) {
-        String clean = url;
-        int q = clean.indexOf('?');
-        if (q >= 0) clean = clean.substring(0, q);
-        int slash = clean.lastIndexOf('/');
-        return slash > 0 ? clean.substring(0, slash + 1) : "";
-    }
-
-    private static List<Group> buildGroups(String m3u8) {
-        List<Group> groups = new ArrayList<>();
-        Group group = new Group();
-        for (String raw : m3u8.split("\n")) {
-            String line = raw.trim();
-            if (line.startsWith(TAG_DISCONTINUITY) && !line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE")
-                    && group.hasMedia()) {
-                groups.add(group);
-                group = new Group();
-            }
-            group.add(raw);
+    private static double durationOf(List<String> tags) {
+        for (int i = tags.size() - 1; i >= 0; i--) {
+            Matcher matcher = EXTINF.matcher(tags.get(i).trim());
+            if (matcher.find()) try { return Double.parseDouble(matcher.group(1)); }
+            catch (NumberFormatException ignored) { return 0; }
         }
-        if (group.hasMedia() || !group.lines.isEmpty()) groups.add(group);
-        return groups;
-    }
-
-    private static int getDecimalPrecision(String line) {
-        int start = getExtInfValueStart(line);
-        if (start < 0) return -1;
-        int end = getExtInfValueEnd(line, start);
-        int dot = line.indexOf('.', start);
-        return dot < 0 || dot >= end ? 0 : end - dot - 1;
-    }
-
-    private static int getExtInfValueStart(String line) {
-        if (line == null) return -1;
-        int len = line.length();
-        int start = 0;
-        while (start < len && line.charAt(start) <= ' ') start++;
-        if (!line.startsWith(TAG_MEDIA_DURATION, start)) return -1;
-        start += TAG_MEDIA_DURATION.length();
-        if (start >= len || line.charAt(start) != ':') return -1;
-        start++;
-        while (start < len && line.charAt(start) <= ' ') start++;
-        return start < len ? start : -1;
-    }
-
-    private static int getExtInfValueEnd(String line, int start) {
-        int end = line.indexOf(',', start);
-        if (end < 0) end = line.length();
-        while (end > start && line.charAt(end - 1) <= ' ') end--;
-        return end;
-    }
-
-    @Nullable
-    private static BigDecimal parseExtInfDuration(String line) {
-        int start = getExtInfValueStart(line);
-        if (start < 0) return null;
-        int end = getExtInfValueEnd(line, start);
-        try {
-            return new BigDecimal(line.substring(start, end)).stripTrailingZeros();
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
-    private static int getExclusiveFrameRate(BigDecimal duration) {
-        boolean is30 = isFrameAligned(duration, 30);
-        boolean is25 = isFrameAligned(duration, 25);
-        boolean is24 = isFrameAligned(duration, 24);
-        if (is30 && !is25 && !is24) return 30;
-        if (is25 && !is30 && !is24) return 25;
-        if (is24 && !is30 && !is25) return 24;
         return 0;
     }
 
-    private static boolean isFrameAligned(BigDecimal duration, int frameRate) {
-        if (duration == null) return false;
-        BigDecimal fraction = duration.remainder(BigDecimal.ONE).abs().stripTrailingZeros();
-        if (fraction.compareTo(BigDecimal.ZERO) == 0) return true;
-        for (int scale = 3; scale <= 6; scale++) {
-            BigDecimal value = fraction.setScale(scale, BigDecimal.ROUND_HALF_UP).stripTrailingZeros();
-            BigDecimal expected = BigDecimal.valueOf(1.0 / frameRate).multiply(BigDecimal.valueOf(1))
-                    .setScale(6, BigDecimal.ROUND_HALF_UP);
-            if (value.compareTo(expected) <= 0) {
-                BigDecimal frame = value.multiply(BigDecimal.valueOf(frameRate));
-                if (frame.compareTo(frame.setScale(0, BigDecimal.ROUND_DOWN)) < 0) return true;
-            }
-        }
-        return fraction.compareTo(BigDecimal.valueOf(1.0 / frameRate).add(BigDecimal.valueOf(0.01))) <= 0
-                && frameRate * duration.intValue() >= duration.intValue();
+    private static boolean isSegmentMetadata(String line) {
+        return line.startsWith("#EXTINF:") || line.startsWith("#EXT-X-BYTERANGE")
+                || line.startsWith("#EXT-X-PROGRAM-DATE-TIME") || line.startsWith("#EXT-X-PART:")
+                || line.startsWith("#EXT-X-PRELOAD-HINT:");
     }
 
-    private static @Nullable String keepEndList(String original, @Nullable String result) {
-        if (result == null) return null;
-        if (!hasEndList(original) || hasEndList(result)) return result;
-        return result + (result.endsWith("\n") ? "" : "\n") + TAG_ENDLIST + "\n";
-    }
-
-    private static boolean hasEndList(String content) {
-        if (content == null) return false;
-        for (String raw : content.split("\n")) {
-            if (raw.trim().startsWith(TAG_ENDLIST)) return true;
-        }
-        return false;
-    }
-
-    private static boolean isPlayableMediaPlaylist(String content) {
-        if (content == null || !content.startsWith("#EXTM3U")) return false;
-        int mediaCount = 0;
-        boolean pendingExtInf = false;
-        for (String raw : content.split("\n")) {
+    private static boolean isPlayable(String text) {
+        if (!text.startsWith("#EXTM3U") || isMasterPlaylist(text)) return false;
+        int segments = 0;
+        boolean pendingExtinf = false;
+        for (String raw : text.split("\\r?\\n")) {
             String line = raw.trim();
-            if (line.length() == 0) continue;
-            if (line.startsWith(TAG_MEDIA_DURATION)) {
-                if (pendingExtInf) return false;
-                pendingExtInf = true;
-            } else if (!line.startsWith("#")) {
-                mediaCount++;
-                pendingExtInf = false;
-            } else if (line.startsWith(TAG_ENDLIST) && pendingExtInf) {
-                return false;
+            if (line.startsWith("#EXTINF:")) pendingExtinf = true;
+            else if (!line.isEmpty() && !line.startsWith("#")) {
+                if (pendingExtinf) segments++;
+                pendingExtinf = false;
             }
         }
-        return mediaCount > 0 && !pendingExtInf;
+        return segments > 0 && !pendingExtinf;
     }
 
-    private static String[] splitLines(String m3u8) {
-        String sep = m3u8.contains("\r\n") ? "\r\n" : "\n";
-        return m3u8.split(sep);
+    private static long parseLong(String value, long fallback) {
+        try { return Long.parseLong(value.trim()); }
+        catch (Exception e) { return fallback; }
     }
 
-    private static final class Group {
-        final List<String> lines = new ArrayList<>();
-        int segmentCount = 0;
-        int adLikeCount = 0;
-        double totalDuration = 0;
-        String host = "";
-        String pathPrefix = "";
-
-        void add(String raw) {
-            lines.add(raw);
-            String line = raw.trim();
-            BigDecimal dur = parseExtInfDuration(line);
-            if (dur != null) totalDuration += dur.doubleValue();
-            if (line.length() == 0 || line.startsWith("#")) {
-                if (isAdSignalTag(line) || isStandaloneAdTag(line)) adLikeCount++;
-                return;
-            }
-            segmentCount++;
-            if (isAdSegmentUri(line) || hasAdDomain(line)) adLikeCount++;
-            if (host.length() == 0) host = hostOf(line);
-            if (pathPrefix.length() == 0) pathPrefix = pathPrefixOf(line);
+    private static void adjustDiscontinuitySequence(StringBuilder content, int count) {
+        String text = content.toString();
+        Pattern pattern = Pattern.compile("(?m)^#EXT-X-DISCONTINUITY-SEQUENCE:(\\d+)[ \\t]*$");
+        Matcher matcher = pattern.matcher(text);
+        if (matcher.find()) {
+            long sequence = parseLong(matcher.group(1), 0) + count;
+            content.replace(matcher.start(), matcher.end(), "#EXT-X-DISCONTINUITY-SEQUENCE:" + sequence);
         }
+    }
 
-        boolean hasMedia() { return segmentCount > 0; }
+    private static final class Segment {
+        final String uri;
+        final List<String> tags;
+        final double duration;
+        final int group;
+        boolean ad;
+        boolean discontinuityBefore;
 
-        void appendTo(StringBuilder sb) {
-            for (String line : lines) sb.append(line).append('\n');
+        Segment(String uri, List<String> tags, double duration, int group) {
+            this.uri = uri;
+            this.tags = new ArrayList<>(tags);
+            this.duration = duration;
+            this.group = group;
         }
+    }
 
-        double score() { return totalDuration > 0 ? totalDuration : segmentCount; }
+    private static final class GroupStats {
+        double duration;
+        int count;
+        int urlHits;
     }
 }
