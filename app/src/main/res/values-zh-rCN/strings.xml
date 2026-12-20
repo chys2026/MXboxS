@@ -169,6 +169,13 @@
     <string name="player_aac_track">AAC优先</string>
     <string name="player_dv7_fallback">DV7回退</string>
     <string name="player_adblock">智能去广</string>
+    <string name="player_adblock_entry">智能去广告</string>
+    <string name="ad_filter_title">智能去广告</string>
+    <string name="ad_filter_enable">启用去广告</string>
+    <string name="ad_filter_level">检测强度</string>
+    <string name="ad_filter_level_low">保守</string>
+    <string name="ad_filter_level_balanced">均衡</string>
+    <string name="ad_filter_level_high">激进</string>
     <string name="player_custom_filter_snippets">自定义过滤片段</string>
     <string name="player_custom_filter_snippets_hint">每行一条正则；# 开头为注释</string>
     <string name="custom_filter_title">自定义过滤</string>
@@ -311,6 +318,12 @@
     <string-array name="select_caption">
         <item>预设</item>
         <item>系统</item>
+    </string-array>
+
+    <string-array name="select_ad_filter_level">
+        <item>@string/ad_filter_level_low</item>
+        <item>@string/ad_filter_level_balanced</item>
+        <item>@string/ad_filter_level_high</item>
     </string-array>
 
     <string-array name="select_track">

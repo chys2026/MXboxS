@@ -128,10 +128,13 @@ public final class M3u8Filter {
         if (segments.isEmpty()) return new Result(text, 0, false);
 
         enrichSegments(baseUrl, segments);
-        markMinorityUrl(segments);
-        markPrecisionGroups(segments, hasEndList(trailer, text));
-        markFrameRateGroups(segments, hasEndList(trailer, text));
-        markDiscontinuityGroups(segments);
+        int level = Setting.getAdFilterLevel();
+        if (level >= Setting.AD_FILTER_LEVEL_BALANCED) {
+            markMinorityUrl(segments, level == Setting.AD_FILTER_LEVEL_HIGH);
+            markPrecisionGroups(segments, hasEndList(trailer, text));
+            markFrameRateGroups(segments, hasEndList(trailer, text));
+            markDiscontinuityGroups(segments, level == Setting.AD_FILTER_LEVEL_HIGH);
+        }
         markCustomRules(baseUrl, segments);
 
         int removeCount = 0;
@@ -144,7 +147,9 @@ public final class M3u8Filter {
                 removedDuration += segment.duration;
             } else if (firstKept < 0) firstKept = i;
         }
-        if (removeCount == 0 || firstKept < 0 || removeCount > Math.max(1, (int) Math.floor(segments.size() * 0.30))) {
+        double cap = level == Setting.AD_FILTER_LEVEL_LOW ? 0.20
+                : level == Setting.AD_FILTER_LEVEL_HIGH ? 0.40 : 0.30;
+        if (removeCount == 0 || firstKept < 0 || removeCount > Math.max(1, (int) Math.floor(segments.size() * cap))) {
             return new Result(text, 0, false);
         }
 
@@ -169,13 +174,14 @@ public final class M3u8Filter {
 
     // ---- 信号 3：少数派 CDN / 路径剔除 ----
 
-    private static void markMinorityUrl(List<Segment> segments) {
+    private static void markMinorityUrl(List<Segment> segments, boolean aggressive) {
+        double ratioThreshold = aggressive ? 0.7 : 0.8;
         Map<String, Integer> preUrlCount = new HashMap<>();
         for (Segment segment : segments) {
             String preUrl = preUrlOf(segment.absoluteUri);
             if (preUrl != null) preUrlCount.merge(preUrl, 1, Integer::sum);
         }
-        if (preUrlCount.size() > 1 && maxRatio(preUrlCount) >= 0.8) {
+        if (preUrlCount.size() > 1 && maxRatio(preUrlCount) >= ratioThreshold) {
             String main = maxKey(preUrlCount);
             for (Segment segment : segments) {
                 String preUrl = preUrlOf(segment.absoluteUri);
@@ -190,13 +196,14 @@ public final class M3u8Filter {
                 hostCount.merge(segment.host, 1, Integer::sum);
             }
         }
-        if (hostCount.size() <= 1 || maxRatio(hostCount) < 0.8) return;
+        if (hostCount.size() <= 1 || maxRatio(hostCount) < ratioThreshold) return;
+        int hostLimit = aggressive ? 20 : 15;
         boolean allExceed = true;
-        for (int count : hostCount.values()) if (count <= 15) { allExceed = false; break; }
+        for (int count : hostCount.values()) if (count <= hostLimit) { allExceed = false; break; }
         if (allExceed) return;
         String main = maxKey(hostCount);
         for (Segment segment : segments) {
-            if (!segment.host.isEmpty() && !segment.host.equals(main) && hostCount.getOrDefault(segment.host, 0) <= 15) {
+            if (!segment.host.isEmpty() && !segment.host.equals(main) && hostCount.getOrDefault(segment.host, 0) <= hostLimit) {
                 segment.ad = true;
             }
         }
@@ -313,7 +320,7 @@ public final class M3u8Filter {
 
     // ---- 信号 6：DISCONTINUITY 分组 ----
 
-    private static void markDiscontinuityGroups(List<Segment> segments) {
+    private static void markDiscontinuityGroups(List<Segment> segments, boolean aggressive) {
         Map<Integer, GroupInfo> groups = buildGroupInfo(segments);
         if (groups.size() < 3) return;
         GroupInfo main = null;
@@ -323,20 +330,22 @@ public final class M3u8Filter {
         }
         if (main == null || main.count < 3) return;
 
+        int shortCountLimit = aggressive ? 3 : 2;
+        double durationRatio = aggressive ? 0.25 : 0.18;
         for (Map.Entry<Integer, GroupInfo> entry : groups.entrySet()) {
             GroupInfo groupInfo = entry.getValue();
             int group = entry.getKey();
             if (groupInfo == main || groupInfo.count == 0) continue;
 
-            boolean shortGroup = groupInfo.count <= 2
+            boolean shortGroup = groupInfo.count <= shortCountLimit
                     || (main.totalDuration > 0 && groupInfo.totalDuration > 0
-                        && groupInfo.totalDuration < main.totalDuration * 0.18);
+                        && groupInfo.totalDuration < main.totalDuration * durationRatio);
             boolean diffHost = !main.host.isEmpty() && !groupInfo.host.isEmpty() && !main.host.equals(groupInfo.host);
             boolean diffPath = !main.pathPrefix.isEmpty() && !groupInfo.pathPrefix.isEmpty()
                     && !main.pathPrefix.equals(groupInfo.pathPrefix);
             boolean isolated = diffPath && isIsolatedPathChange(groups, group, groupInfo);
             boolean hasAdFeature = groupInfo.adLike > 0 || hasAdDomain(groupInfo.host) || isAdSegmentUri(groupInfo.pathPrefix);
-            boolean adLike = hasAdFeature || diffHost || isolated || (groupInfo.count <= 2 && diffPath);
+            boolean adLike = hasAdFeature || diffHost || isolated || (groupInfo.count <= shortCountLimit && diffPath);
 
             if ((shortGroup || isolated) && adLike) {
                 for (Segment segment : segments) if (segment.group == group) segment.ad = true;

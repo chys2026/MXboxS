@@ -145,6 +145,19 @@ public class Setting {
         Prefers.put("adblock", adblock);
     }
 
+    public static final int AD_FILTER_LEVEL_LOW = 0;
+    public static final int AD_FILTER_LEVEL_BALANCED = 1;
+    public static final int AD_FILTER_LEVEL_HIGH = 2;
+
+    public static int getAdFilterLevel() {
+        return Math.clamp(Prefers.getInt("ad_filter_level", AD_FILTER_LEVEL_BALANCED),
+                AD_FILTER_LEVEL_LOW, AD_FILTER_LEVEL_HIGH);
+    }
+
+    public static void putAdFilterLevel(int level) {
+        Prefers.put("ad_filter_level", Math.clamp(level, AD_FILTER_LEVEL_LOW, AD_FILTER_LEVEL_HIGH));
+    }
+
     /** 用户自定义 M3U8 广告过滤正则片段，每行一条，空行与 # 开头为注释。 */
     public static String getCustomFilterSnippets() {
         return Prefers.getString("custom_filter_snippets", "");

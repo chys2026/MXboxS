@@ -1,5 +1,8 @@
 package com.ssmhdssmhd.mxboxs.ui.fragment;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -15,23 +18,25 @@ import androidx.viewbinding.ViewBinding;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.ssmhdssmhd.mxboxs.R;
-import com.ssmhdssmhd.mxboxs.databinding.FragmentCustomFilterBinding;
+import com.ssmhdssmhd.mxboxs.databinding.FragmentAdFilterBinding;
 import com.ssmhdssmhd.mxboxs.setting.Setting;
 import com.ssmhdssmhd.mxboxs.ui.adapter.CustomFilterAdapter;
 import com.ssmhdssmhd.mxboxs.ui.base.BaseFragment;
+import com.ssmhdssmhd.mxboxs.utils.ResUtil;
 
-public class CustomFilterFragment extends BaseFragment implements CustomFilterAdapter.Listener {
+public class AdFilterFragment extends BaseFragment implements CustomFilterAdapter.Listener {
 
-    private FragmentCustomFilterBinding binding;
+    private FragmentAdFilterBinding binding;
     private CustomFilterAdapter adapter;
+    private String[] levels;
 
-    public static CustomFilterFragment newInstance() {
-        return new CustomFilterFragment();
+    public static AdFilterFragment newInstance() {
+        return new AdFilterFragment();
     }
 
     @Override
     protected ViewBinding getBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
-        return binding = FragmentCustomFilterBinding.inflate(inflater, container, false);
+        return binding = FragmentAdFilterBinding.inflate(inflater, container, false);
     }
 
     @Override
@@ -47,7 +52,35 @@ public class CustomFilterFragment extends BaseFragment implements CustomFilterAd
         adapter = new CustomFilterAdapter(this);
         binding.list.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.list.setAdapter(adapter);
+        binding.enableText.setText(Setting.getSwitch(Setting.isAdblock()));
+        levels = ResUtil.getStringArray(R.array.select_ad_filter_level);
+        binding.levelText.setText(levels[Setting.getAdFilterLevel()]);
         updateCount();
+    }
+
+    @Override
+    protected void initEvent() {
+        binding.enable.setOnClickListener(this::setEnable);
+        binding.level.setOnClickListener(this::onLevel);
+        binding.legacy.setOnClickListener(v -> showLegacyRegexDialog());
+    }
+
+    private void setEnable(View view) {
+        Setting.putAdblock(!Setting.isAdblock());
+        binding.enableText.setText(Setting.getSwitch(Setting.isAdblock()));
+    }
+
+    private void onLevel(View view) {
+        if (levels == null) levels = ResUtil.getStringArray(R.array.select_ad_filter_level);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ad_filter_level)
+                .setNegativeButton(R.string.dialog_negative, null)
+                .setSingleChoiceItems(levels, Setting.getAdFilterLevel(), (dialog, which) -> {
+                    Setting.putAdFilterLevel(which);
+                    binding.levelText.setText(levels[which]);
+                    dialog.dismiss();
+                })
+                .show();
     }
 
     private boolean onMenuItemClick(MenuItem item) {
@@ -64,8 +97,8 @@ public class CustomFilterFragment extends BaseFragment implements CustomFilterAd
             for (Setting.CustomFilterRule rule : Setting.getCustomFilterRules()) {
                 text.append(getString(rule.type == Setting.CustomFilterRule.DOMAIN ? R.string.custom_filter_domain : R.string.custom_filter_keyword)).append('\t').append(rule.value).append('\n');
             }
-            android.content.ClipboardManager clipboard = (android.content.ClipboardManager) requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("custom_filter_rules", text.toString()));
+            ClipboardManager clipboard = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("custom_filter_rules", text.toString()));
             return true;
         }
         return false;

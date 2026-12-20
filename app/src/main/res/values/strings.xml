@@ -238,6 +238,13 @@
     <string name="player_aac_track">Prefer aac track</string>
     <string name="player_dv7_fallback">DV7 fallback</string>
     <string name="player_adblock">Remove ads</string>
+    <string name="player_adblock_entry">Smart ad filter</string>
+    <string name="ad_filter_title">Smart ad filter</string>
+    <string name="ad_filter_enable">Enable ad filter</string>
+    <string name="ad_filter_level">Detection strength</string>
+    <string name="ad_filter_level_low">Conservative</string>
+    <string name="ad_filter_level_balanced">Balanced</string>
+    <string name="ad_filter_level_high">Aggressive</string>
     <string name="player_custom_filter_snippets">Custom filter rules</string>
     <string name="player_custom_filter_snippets_hint">One regex per line; # starts a comment</string>
     <string name="custom_filter_title">Custom filter</string>
@@ -401,6 +408,12 @@
     <string-array name="select_caption">
         <item>Default</item>
         <item>System</item>
+    </string-array>
+
+    <string-array name="select_ad_filter_level">
+        <item>@string/ad_filter_level_low</item>
+        <item>@string/ad_filter_level_balanced</item>
+        <item>@string/ad_filter_level_high</item>
     </string-array>
 
     <string-array name="select_track">

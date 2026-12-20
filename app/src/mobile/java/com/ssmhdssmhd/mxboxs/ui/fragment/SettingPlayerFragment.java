@@ -52,7 +52,6 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
         format = new DecimalFormat("0.#");
         mBinding.speedText.setText(format.format(PlayerSetting.getSpeed()));
         mBinding.adblockText.setText(Setting.getSwitch(Setting.isAdblock()));
-        updateCustomFilterSnippetsText();
         mBinding.mpvVulkanText.setText(Setting.getSwitch(PlayerSetting.isMpvVulkan()));
         mBinding.mpvGpuNextText.setText(Setting.getSwitch(PlayerSetting.isMpvGpuNext()));
         mBinding.tunnelText.setText(Setting.getSwitch(PlayerSetting.isTunnel()));
@@ -79,8 +78,7 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
         mBinding.caption.setOnLongClickListener(this::onCaption);
         mBinding.speed.setOnClickListener(this::onSpeed);
         mBinding.background.setOnClickListener(this::onBackground);
-        mBinding.adblock.setOnClickListener(this::setAdblock);
-        mBinding.customFilterSnippets.setOnClickListener(this::onCustomFilterSnippets);
+        mBinding.adblock.setOnClickListener(this::onAdFilter);
         mBinding.tunnel.setOnClickListener(this::setTunnel);
         mBinding.audioPassThrough.setOnClickListener(this::setAudioPassThrough);
         mBinding.audioPrefer.setOnClickListener(this::setAudioPrefer);
@@ -100,7 +98,6 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
         mBinding.mpvGpuNext.setVisibility(mpv ? View.VISIBLE : View.GONE);
         mBinding.decode.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.adblock.setVisibility(exo ? View.VISIBLE : View.GONE);
-        mBinding.customFilterSnippets.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.tunnel.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.audioPassThrough.setVisibility(exo || mpv ? View.VISIBLE : View.GONE);
         mBinding.audioPrefer.setVisibility(exo ? View.VISIBLE : View.GONE);
@@ -201,26 +198,8 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
         }).show();
     }
 
-    private void setAdblock(View view) {
-        Setting.putAdblock(!Setting.isAdblock());
-        mBinding.adblockText.setText(Setting.getSwitch(Setting.isAdblock()));
-    }
-
-    private void onCustomFilterSnippets(View view) {
+    private void onAdFilter(View view) {
         ((HomeActivity) requireActivity()).change(6);
-    }
-
-    private void updateCustomFilterSnippetsText() {
-        String snippets = Setting.getCustomFilterSnippets();
-        int count = 0;
-        if (snippets != null && !snippets.trim().isEmpty()) {
-            for (String line : snippets.split("\n")) {
-                String t = line.trim();
-                if (!t.isEmpty() && !t.startsWith("#")) count++;
-            }
-        }
-        count += Setting.getCustomFilterRules().size();
-        mBinding.customFilterSnippetsText.setText(count > 0 ? getString(R.string.custom_filter_configured, count) : "—");
     }
 
     private void setTunnel(View view) {
@@ -274,9 +253,6 @@ public class SettingPlayerFragment extends BaseFragment implements UaListener, S
     @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if (!hidden) {
-            initView();
-            updateCustomFilterSnippetsText();
-        }
+        if (!hidden) initView();
     }
 }
