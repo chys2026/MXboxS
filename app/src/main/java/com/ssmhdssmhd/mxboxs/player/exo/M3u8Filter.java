@@ -394,13 +394,16 @@ public final class M3u8Filter {
 
     private static void markCustomRules(@Nullable String baseUrl, List<Segment> segments) {
         List<Setting.CustomFilterRule> rules = Setting.getCustomFilterRules();
-        String snippets = Setting.getCustomFilterSnippets();
-        List<Pattern> patterns = new ArrayList<>();
-        if (snippets != null) for (String raw : snippets.split("\\r?\\n")) {
-            String value = raw.trim();
-            if (value.isEmpty() || value.startsWith("#")) continue;
-            try { patterns.add(Pattern.compile(value, Pattern.CASE_INSENSITIVE)); }
-            catch (Exception e) { Log.w(TAG, "invalid custom filter pattern"); }
+        List<Pattern> snippetPatterns = new ArrayList<>();
+        List<Integer> snippetScopes = new ArrayList<>();
+        for (Setting.FilterSnippet snippet : Setting.getFilterSnippets()) {
+            if (!snippet.enabled || snippet.pattern.isEmpty()) continue;
+            try {
+                snippetPatterns.add(Pattern.compile(snippet.pattern, Pattern.CASE_INSENSITIVE));
+                snippetScopes.add(snippet.scope);
+            } catch (Exception e) {
+                Log.w(TAG, "invalid filter snippet: " + snippet.pattern);
+            }
         }
         for (Segment segment : segments) {
             String lower = segment.absoluteUri.toLowerCase(Locale.ROOT);
@@ -414,8 +417,18 @@ public final class M3u8Filter {
                     break;
                 }
             }
-            if (!segment.ad) for (Pattern pattern : patterns) {
-                if (pattern.matcher(String.join("\n", segment.tags) + "\n" + segment.uri).find()) {
+            if (!segment.ad) for (int i = 0; i < snippetPatterns.size(); i++) {
+                Pattern pattern = snippetPatterns.get(i);
+                int scope = snippetScopes.get(i);
+                boolean hit = false;
+                if (scope == Setting.FilterSnippet.SCOPE_URI) {
+                    hit = pattern.matcher(segment.absoluteUri).find();
+                } else if (scope == Setting.FilterSnippet.SCOPE_TAGS) {
+                    for (String tag : segment.tags) if (pattern.matcher(tag).find()) { hit = true; break; }
+                } else {
+                    hit = pattern.matcher(String.join("\n", segment.tags) + "\n" + segment.uri).find();
+                }
+                if (hit) {
                     segment.ad = true;
                     break;
                 }

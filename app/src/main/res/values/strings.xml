@@ -256,6 +256,17 @@
     <string name="custom_filter_delete">Delete</string>
     <string name="custom_filter_copy">Copy</string>
     <string name="custom_filter_legacy">Legacy regex rules</string>
+    <string name="filter_snippet_title">Filter snippets</string>
+    <string name="filter_snippet_add">Add snippet</string>
+    <string name="filter_snippet_load_sample">Load samples</string>
+    <string name="filter_snippet_name_hint">Name (optional)</string>
+    <string name="filter_snippet_pattern_hint">Regex pattern</string>
+    <string name="filter_snippet_scope">Match scope</string>
+    <string name="filter_scope_uri">URI</string>
+    <string name="filter_scope_tags">Tags</string>
+    <string name="filter_scope_all">All</string>
+    <string name="filter_snippet_count">%1$d snippets</string>
+    <string name="filter_snippet_delete_confirm">Delete this snippet?</string>
     <string name="custom_filter_count">Configured %1$d rules</string>
     <string name="custom_filter_configured">%1$d rules</string>
     <string name="custom_filter_delete_confirm">Delete this rule?</string>

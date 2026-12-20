@@ -2,15 +2,23 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:id="@+id/copy"
-        android:title="@string/custom_filter_copy"
-        app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/legacy"
-        android:title="@string/custom_filter_legacy"
+        android:id="@+id/sample"
+        android:title="@string/filter_snippet_load_sample"
         app:showAsAction="never" />
     <item
         android:id="@+id/add"
         android:title="@string/custom_filter_add"
         app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/addSnippet"
+        android:title="@string/filter_snippet_add"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/copy"
+        android:title="@string/custom_filter_copy"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/legacy"
+        android:title="@string/custom_filter_legacy"
+        app:showAsAction="never" />
 </menu>

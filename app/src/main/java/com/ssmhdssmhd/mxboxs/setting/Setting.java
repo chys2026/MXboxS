@@ -167,6 +167,87 @@ public class Setting {
         Prefers.put("custom_filter_snippets", snippets == null ? "" : snippets);
     }
 
+    public static final class FilterSnippet {
+        public static final int SCOPE_URI = 0;
+        public static final int SCOPE_TAGS = 1;
+        public static final int SCOPE_ALL = 2;
+        public final String name;
+        public final String pattern;
+        public final int scope;
+        public final boolean enabled;
+
+        public FilterSnippet(String name, String pattern, int scope, boolean enabled) {
+            this.name = name == null ? "" : name.trim();
+            this.pattern = pattern == null ? "" : pattern;
+            this.scope = scope == SCOPE_URI || scope == SCOPE_TAGS ? scope : SCOPE_ALL;
+            this.enabled = enabled;
+        }
+    }
+
+    public static List<FilterSnippet> getFilterSnippets() {
+        List<FilterSnippet> snippets = new ArrayList<>();
+        String raw = Prefers.getString("filter_snippets", null);
+        if (raw == null) {
+            List<FilterSnippet> migrated = migrateLegacySnippets();
+            putFilterSnippets(migrated);
+            return migrated;
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                String pattern = item.optString("pattern", "").trim();
+                if (pattern.isEmpty()) continue;
+                snippets.add(new FilterSnippet(item.optString("name", ""), pattern,
+                        item.optInt("scope", FilterSnippet.SCOPE_ALL),
+                        item.optBoolean("enabled", true)));
+            }
+        } catch (JSONException ignored) {
+        }
+        return snippets;
+    }
+
+    public static void putFilterSnippets(List<FilterSnippet> snippets) {
+        JSONArray array = new JSONArray();
+        if (snippets != null) for (FilterSnippet snippet : snippets) {
+            if (snippet == null || snippet.pattern.trim().isEmpty()) continue;
+            JSONObject item = new JSONObject();
+            try {
+                item.put("name", snippet.name);
+                item.put("pattern", snippet.pattern.trim());
+                item.put("scope", snippet.scope);
+                item.put("enabled", snippet.enabled);
+                array.put(item);
+            } catch (JSONException ignored) {
+            }
+        }
+        Prefers.put("filter_snippets", array.toString());
+    }
+
+    private static List<FilterSnippet> migrateLegacySnippets() {
+        List<FilterSnippet> snippets = new ArrayList<>();
+        String legacy = getCustomFilterSnippets();
+        if (legacy == null || legacy.trim().isEmpty()) return snippets;
+        int index = 1;
+        for (String line : legacy.split("\\r?\\n")) {
+            String value = line.trim();
+            if (value.isEmpty() || value.startsWith("#")) continue;
+            snippets.add(new FilterSnippet("片段" + index++, value, FilterSnippet.SCOPE_ALL, true));
+        }
+        return snippets;
+    }
+
+    public static List<FilterSnippet> sampleFilterSnippets() {
+        List<FilterSnippet> samples = new ArrayList<>();
+        samples.add(new FilterSnippet("广告跳转", "adjump", FilterSnippet.SCOPE_URI, true));
+        samples.add(new FilterSnippet("广告路径", "/ads?/|/ad/|advert", FilterSnippet.SCOPE_URI, true));
+        samples.add(new FilterSnippet("贴片广告", "preroll|pre-roll|midroll|mid-roll|postroll|post-roll", FilterSnippet.SCOPE_URI, true));
+        samples.add(new FilterSnippet("赞助/推广", "sponsor|commercial", FilterSnippet.SCOPE_ALL, true));
+        samples.add(new FilterSnippet("广告域", "doubleclick|googlesyndication|moatads|scorecardresearch|quantserve|2mdn\\.net", FilterSnippet.SCOPE_URI, true));
+        return samples;
+    }
+
     public static final class CustomFilterRule {
         public static final int DOMAIN = 0;
         public static final int KEYWORD = 1;

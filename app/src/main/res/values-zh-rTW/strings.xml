@@ -186,6 +186,17 @@
     <string name="custom_filter_delete">刪除</string>
     <string name="custom_filter_copy">複製</string>
     <string name="custom_filter_legacy">舊版正則規則</string>
+    <string name="filter_snippet_title">過濾片段</string>
+    <string name="filter_snippet_add">新增片段</string>
+    <string name="filter_snippet_load_sample">載入範例</string>
+    <string name="filter_snippet_name_hint">名稱（選填）</string>
+    <string name="filter_snippet_pattern_hint">正則表達式</string>
+    <string name="filter_snippet_scope">匹配範圍</string>
+    <string name="filter_scope_uri">URI</string>
+    <string name="filter_scope_tags">標籤</string>
+    <string name="filter_scope_all">全部</string>
+    <string name="filter_snippet_count">%1$d 個片段</string>
+    <string name="filter_snippet_delete_confirm">確定刪除這個片段嗎？</string>
     <string name="custom_filter_count">已設定 %1$d 條</string>
     <string name="custom_filter_configured">%1$d 條</string>
     <string name="custom_filter_delete_confirm">確定刪除這條規則嗎？</string>

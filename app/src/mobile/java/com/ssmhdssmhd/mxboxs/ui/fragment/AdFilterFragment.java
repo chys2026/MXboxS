@@ -21,13 +21,16 @@ import com.ssmhdssmhd.mxboxs.R;
 import com.ssmhdssmhd.mxboxs.databinding.FragmentAdFilterBinding;
 import com.ssmhdssmhd.mxboxs.setting.Setting;
 import com.ssmhdssmhd.mxboxs.ui.adapter.CustomFilterAdapter;
+import com.ssmhdssmhd.mxboxs.ui.adapter.FilterSnippetAdapter;
 import com.ssmhdssmhd.mxboxs.ui.base.BaseFragment;
 import com.ssmhdssmhd.mxboxs.utils.ResUtil;
 
-public class AdFilterFragment extends BaseFragment implements CustomFilterAdapter.Listener {
+public class AdFilterFragment extends BaseFragment
+        implements CustomFilterAdapter.Listener, FilterSnippetAdapter.Listener {
 
     private FragmentAdFilterBinding binding;
-    private CustomFilterAdapter adapter;
+    private CustomFilterAdapter ruleAdapter;
+    private FilterSnippetAdapter snippetAdapter;
     private String[] levels;
 
     public static AdFilterFragment newInstance() {
@@ -49,9 +52,14 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
 
     @Override
     protected void initView() {
-        adapter = new CustomFilterAdapter(this);
+        ruleAdapter = new CustomFilterAdapter(this);
         binding.list.setLayoutManager(new LinearLayoutManager(requireContext()));
-        binding.list.setAdapter(adapter);
+        binding.list.setAdapter(ruleAdapter);
+
+        snippetAdapter = new FilterSnippetAdapter(this);
+        binding.snippetList.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.snippetList.setAdapter(snippetAdapter);
+
         binding.enableText.setText(Setting.getSwitch(Setting.isAdblock()));
         levels = ResUtil.getStringArray(R.array.select_ad_filter_level);
         binding.levelText.setText(levels[Setting.getAdFilterLevel()]);
@@ -62,7 +70,6 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
     protected void initEvent() {
         binding.enable.setOnClickListener(this::setEnable);
         binding.level.setOnClickListener(this::onLevel);
-        binding.legacy.setOnClickListener(v -> showLegacyRegexDialog());
     }
 
     private void setEnable(View view) {
@@ -90,6 +97,15 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
         }
         if (item.getItemId() == R.id.add) {
             showRuleDialog(-1, null);
+            return true;
+        }
+        if (item.getItemId() == R.id.addSnippet) {
+            showSnippetDialog(-1, null);
+            return true;
+        }
+        if (item.getItemId() == R.id.sample) {
+            snippetAdapter.loadSamples();
+            updateCount();
             return true;
         }
         if (item.getItemId() == R.id.copy) {
@@ -122,6 +138,51 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
                 .show();
     }
 
+    private void showSnippetDialog(int position, Setting.FilterSnippet current) {
+        EditText nameInput = new EditText(requireContext());
+        nameInput.setSingleLine(true);
+        nameInput.setHint(R.string.filter_snippet_name_hint);
+        nameInput.setText(current == null ? "" : current.name);
+
+        EditText patternInput = new EditText(requireContext());
+        patternInput.setSingleLine(true);
+        patternInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        patternInput.setHint(R.string.filter_snippet_pattern_hint);
+        patternInput.setText(current == null ? "" : current.pattern);
+
+        LinearLayout content = new LinearLayout(requireContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(40, 24, 40, 8);
+        content.addView(nameInput);
+        content.addView(patternInput);
+
+        String[] scopes = {
+                getString(R.string.filter_scope_uri),
+                getString(R.string.filter_scope_tags),
+                getString(R.string.filter_scope_all)
+        };
+        int selected = current == null ? Setting.FilterSnippet.SCOPE_ALL : current.scope;
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(current == null ? R.string.filter_snippet_add : R.string.custom_filter_edit)
+                .setView(content)
+                .setSingleChoiceItems(scopes, selected, (dialog, which) -> patternInput.setTag(which))
+                .setPositiveButton(R.string.dialog_positive, (dialog, which) -> {
+                    String pattern = patternInput.getText().toString().trim();
+                    if (pattern.isEmpty()) return;
+                    Object selectedScope = patternInput.getTag();
+                    int scope = selectedScope instanceof Integer ? (Integer) selectedScope : selected;
+                    String name = nameInput.getText().toString().trim();
+                    boolean enabled = current == null || current.enabled;
+                    Setting.FilterSnippet snippet = new Setting.FilterSnippet(name, pattern, scope, enabled);
+                    if (position < 0) snippetAdapter.add(snippet);
+                    else snippetAdapter.update(position, snippet);
+                    updateCount();
+                })
+                .setNegativeButton(R.string.dialog_negative, null)
+                .show();
+    }
+
     private void showRuleDialog(int position, Setting.CustomFilterRule current) {
         EditText input = new EditText(requireContext());
         input.setSingleLine(true);
@@ -144,8 +205,8 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
                     Object selectedType = input.getTag();
                     int type = selectedType instanceof Integer ? (Integer) selectedType : selected;
                     Setting.CustomFilterRule rule = new Setting.CustomFilterRule(type, value);
-                    if (position < 0) adapter.add(rule);
-                    else adapter.update(position, rule);
+                    if (position < 0) ruleAdapter.add(rule);
+                    else ruleAdapter.update(position, rule);
                     updateCount();
                 })
                 .setNegativeButton(R.string.dialog_negative, null)
@@ -153,16 +214,12 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
     }
 
     private void updateCount() {
-        int count = adapter == null ? 0 : adapter.getItemCount();
-        String snippets = Setting.getCustomFilterSnippets();
-        if (snippets != null && !snippets.trim().isEmpty()) {
-            for (String line : snippets.split("\\n")) {
-                String value = line.trim();
-                if (!value.isEmpty() && !value.startsWith("#")) count++;
-            }
-        }
+        int count = ruleAdapter == null ? 0 : ruleAdapter.getItemCount();
+        count += snippetAdapter == null ? 0 : snippetAdapter.count();
         binding.count.setText(getString(R.string.custom_filter_count, count));
     }
+
+    // ---- 规则回调 ----
 
     @Override
     public void edit(int position, Setting.CustomFilterRule rule) {
@@ -175,8 +232,31 @@ public class AdFilterFragment extends BaseFragment implements CustomFilterAdapte
                 .setMessage(R.string.custom_filter_delete_confirm)
                 .setNegativeButton(R.string.dialog_negative, null)
                 .setPositiveButton(R.string.custom_filter_delete, (dialog, which) -> {
-                    adapter.remove(position);
+                    ruleAdapter.remove(position);
                     updateCount();
                 }).show();
+    }
+
+    // ---- 片段回调 ----
+
+    @Override
+    public void editSnippet(int position, Setting.FilterSnippet snippet) {
+        showSnippetDialog(position, snippet);
+    }
+
+    @Override
+    public void deleteSnippet(int position) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setMessage(R.string.filter_snippet_delete_confirm)
+                .setNegativeButton(R.string.dialog_negative, null)
+                .setPositiveButton(R.string.custom_filter_delete, (dialog, which) -> {
+                    snippetAdapter.remove(position);
+                    updateCount();
+                }).show();
+    }
+
+    @Override
+    public void toggleSnippet(int position, Setting.FilterSnippet snippet, boolean enabled) {
+        updateCount();
     }
 }
