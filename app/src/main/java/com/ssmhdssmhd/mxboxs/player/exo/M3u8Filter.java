@@ -45,6 +45,20 @@ public final class M3u8Filter {
             "advertising", "2mdn.net", "moatads", "scorecardresearch", "quantserve"
     };
 
+    // 兜底规则：始终生效的广告特征（任何档位都参与，只命中最明确的特征）
+    private static final String[] FALLBACK_AD_HOSTS = {
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "moatads.com", "scorecardresearch.com", "quantserve.com", "2mdn.net",
+            "adservice.google", "adserver.", "adsystem.", "advertising.",
+            "adnxs.com", "adobedtm.com", "amazon-adsystem.com", "smaato.net",
+            "adcolony.com", "applovin.com", "unityads", "vungle.com",
+            "facebook.com/tr", "fbsbx.com", "youtube.com/pagead", "youtube.com/api/stats"
+    };
+    private static final String[] FALLBACK_AD_PATH = {
+            "/adjump/", "/advert", "/ads/", "/ad/", "preroll", "pre-roll", "midroll",
+            "mid-roll", "postroll", "post-roll", "-ad-", "_ad_", "sponsor"
+    };
+
     private M3u8Filter() {}
 
     public static final class Result {
@@ -136,6 +150,7 @@ public final class M3u8Filter {
             markDiscontinuityGroups(segments, level == Setting.AD_FILTER_LEVEL_HIGH);
         }
         markCustomRules(baseUrl, segments);
+        markFallbackAds(segments);
 
         int removeCount = 0;
         double removedDuration = 0;
@@ -429,6 +444,28 @@ public final class M3u8Filter {
                     hit = pattern.matcher(String.join("\n", segment.tags) + "\n" + segment.uri).find();
                 }
                 if (hit) {
+                    segment.ad = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // ---- 兜底规则：始终生效的广告特征（最后防线）----
+
+    private static void markFallbackAds(List<Segment> segments) {
+        for (Segment segment : segments) {
+            if (segment.ad) continue;
+            String lower = segment.absoluteUri.toLowerCase(Locale.ROOT);
+            for (String host : FALLBACK_AD_HOSTS) {
+                if (lower.contains(host)) {
+                    segment.ad = true;
+                    break;
+                }
+            }
+            if (segment.ad) continue;
+            for (String path : FALLBACK_AD_PATH) {
+                if (lower.contains(path)) {
                     segment.ad = true;
                     break;
                 }
