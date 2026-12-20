@@ -93,9 +93,18 @@ public class M3u8FilterDataSource implements DataSource {
         }
 
         M3u8Filter.Result result = M3u8Filter.purify(dataSpec.uri.toString(), body);
-        byte[] finalBytes = result.filtered && result.content != null
-                ? result.content.getBytes(StandardCharsets.UTF_8) : original;
-        if (result.filtered) Log.i(TAG, "filtered " + result.removedSegments + " ad segments");
+        byte[] finalBytes;
+        HlsManifestCleaner.Result cleaned = HlsManifestCleaner.clean(
+                dataSpec.uri.toString(), body, HlsManifestCleaner.rulesFromSettings());
+        if (cleaned.changed) {
+            finalBytes = cleaned.manifest.getBytes(StandardCharsets.UTF_8);
+            Log.i(TAG, "structured removed " + cleaned.removedSegments + " segments");
+        } else if (result.filtered && result.content != null) {
+            finalBytes = result.content.getBytes(StandardCharsets.UTF_8);
+            Log.i(TAG, "filtered " + result.removedSegments + " ad segments");
+        } else {
+            finalBytes = original;
+        }
         manifestBytes = finalBytes;
         readPosition = 0;
         servingManifest = true;
