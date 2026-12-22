@@ -337,7 +337,7 @@ public final class M3u8Filter {
 
     private static void markDiscontinuityGroups(List<Segment> segments, boolean aggressive) {
         Map<Integer, GroupInfo> groups = buildGroupInfo(segments);
-        if (groups.size() < 3) return;
+        if (groups.size() < 2) return;
         GroupInfo main = null;
         for (GroupInfo groupInfo : groups.values()) {
             if (groupInfo.count == 0) continue;
@@ -360,7 +360,12 @@ public final class M3u8Filter {
                     && !main.pathPrefix.equals(groupInfo.pathPrefix);
             boolean isolated = diffPath && isIsolatedPathChange(groups, group, groupInfo);
             boolean hasAdFeature = groupInfo.adLike > 0 || hasAdDomain(groupInfo.host) || isAdSegmentUri(groupInfo.pathPrefix);
-            boolean adLike = hasAdFeature || diffHost || isolated || (groupInfo.count <= shortCountLimit && diffPath);
+            boolean shortBreak = groupInfo.count <= shortCountLimit
+                    && groupInfo.totalDuration > 0 && groupInfo.totalDuration <= 30
+                    && main.totalDuration > groupInfo.totalDuration * 2;
+            if (!hasEndList(trailer, "")) shortBreak = false;
+            boolean adLike = hasAdFeature || diffHost || isolated || (groupInfo.count <= shortCountLimit && diffPath)
+                    || shortBreak;
 
             if ((shortGroup || isolated) && adLike) {
                 for (Segment segment : segments) if (segment.group == group) segment.ad = true;

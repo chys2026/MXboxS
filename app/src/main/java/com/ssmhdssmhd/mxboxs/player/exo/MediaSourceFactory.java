@@ -113,10 +113,10 @@ public class MediaSourceFactory implements MediaSource.Factory {
         httpFactory.setDefaultRequestProperties(safeHeaders);
         httpFactory.setPlaylistUrl(playbackUrl);
 
-        // 广告过滤：adblock 开启且 URL 像 M3U8 时，包一层 M3u8FilterDataSource 拦截清单请求
-        DataSource.Factory baseFactory = () -> getCacheDataSource(new DefaultDataSource.Factory(App.get(), httpFactory)).createDataSource();
-        DataSource.Factory filterFactory = M3u8FilterDataSource.wrap(baseFactory, playbackUrl, safeHeaders);
-        return filterFactory;
+        // 先过滤 HLS 清单，再将清理后的内容交给缓存层，避免缓存命中绕过过滤器。
+        DataSource.Factory upstreamFactory = new DefaultDataSource.Factory(App.get(), httpFactory);
+        DataSource.Factory filterFactory = M3u8FilterDataSource.wrap(upstreamFactory, playbackUrl, safeHeaders);
+        return getCacheDataSource(filterFactory);
     }
 
     private ExtractorsFactory getExtractorsFactory() {
