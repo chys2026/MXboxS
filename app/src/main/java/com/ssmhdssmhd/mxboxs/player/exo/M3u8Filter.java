@@ -147,7 +147,8 @@ public final class M3u8Filter {
             markMinorityUrl(segments, level == Setting.AD_FILTER_LEVEL_HIGH);
             markPrecisionGroups(segments, hasEndList(trailer, text));
             markFrameRateGroups(segments, hasEndList(trailer, text));
-            markDiscontinuityGroups(segments, level == Setting.AD_FILTER_LEVEL_HIGH);
+            markDiscontinuityGroups(segments, level == Setting.AD_FILTER_LEVEL_HIGH,
+                    hasEndList(trailer, text));
         }
         markCustomRules(baseUrl, segments);
         markFallbackAds(segments);
@@ -335,7 +336,7 @@ public final class M3u8Filter {
 
     // ---- 信号 6：DISCONTINUITY 分组 ----
 
-    private static void markDiscontinuityGroups(List<Segment> segments, boolean aggressive) {
+    private static void markDiscontinuityGroups(List<Segment> segments, boolean aggressive, boolean endList) {
         Map<Integer, GroupInfo> groups = buildGroupInfo(segments);
         if (groups.size() < 2) return;
         GroupInfo main = null;
@@ -363,7 +364,7 @@ public final class M3u8Filter {
             boolean shortBreak = groupInfo.count <= shortCountLimit
                     && groupInfo.totalDuration > 0 && groupInfo.totalDuration <= 30
                     && main.totalDuration > groupInfo.totalDuration * 2;
-            if (!hasEndList(trailer, "")) shortBreak = false;
+            if (!endList) shortBreak = false;
             boolean adLike = hasAdFeature || diffHost || isolated || (groupInfo.count <= shortCountLimit && diffPath)
                     || shortBreak;
 
