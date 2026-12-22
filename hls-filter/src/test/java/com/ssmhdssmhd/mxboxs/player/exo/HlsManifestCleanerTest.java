@@ -93,4 +93,25 @@ public class HlsManifestCleanerTest {
         assertTrue(res.changed);
         assertFalse(res.manifest.contains("ad.ts"));
     }
+
+    @Test
+    public void playlistHostRegexScopesRule() {
+        String m = "#EXTM3U\n#EXTINF:7.0,\nhttps://ads.example.com/ad.ts\n#EXTINF:8.0,\nmain-1.ts\n#EXTINF:8.0,\nmain-2.ts\n#EXTINF:8.0,\nmain-3.ts\n#EXT-X-ENDLIST\n";
+        // 清单 host 匹配 video.example.com → 命中；规则限定 playlistHostRegex 才生效
+        HlsManifestCleaner.Rule scoped = HlsManifestCleaner.Rule.builder("r-scoped")
+                .playlistHostRegex("video\\.example\\.com")
+                .segmentHosts("ads.example.com")
+                .build();
+        HlsManifestCleaner.Result hit = HlsManifestCleaner.clean(BASE, m, List.of(scoped));
+        assertTrue(hit.changed);
+        assertFalse(hit.manifest.contains("ad.ts"));
+
+        // 清单 host 不匹配 other.com → 不生效
+        HlsManifestCleaner.Rule other = HlsManifestCleaner.Rule.builder("r-other")
+                .playlistHostRegex("other\\.example\\.com")
+                .segmentHosts("ads.example.com")
+                .build();
+        HlsManifestCleaner.Result miss = HlsManifestCleaner.clean(BASE, m, List.of(other));
+        assertFalse(miss.changed);
+    }
 }

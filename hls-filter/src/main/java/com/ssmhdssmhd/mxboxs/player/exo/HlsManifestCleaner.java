@@ -89,7 +89,10 @@ public final class HlsManifestCleaner {
         String resolved = resolve(baseUrl, segment.uri);
         String segmentHost = host(resolved);
         for (Rule rule : rules) {
-            if (!rule.playlistHostSuffixes.isEmpty() && !matchesHost(baseHost, rule.playlistHostSuffixes)) continue;
+            boolean scopedBySuffix = !rule.playlistHostSuffixes.isEmpty() && matchesHost(baseHost, rule.playlistHostSuffixes);
+            boolean scopedByPattern = !rule.playlistHostPatterns.isEmpty() && matchesPattern(baseHost, rule.playlistHostPatterns);
+            if ((!rule.playlistHostSuffixes.isEmpty() || !rule.playlistHostPatterns.isEmpty())
+                    && !scopedBySuffix && !scopedByPattern) continue;
             int signals = 0;
             if (matchesHost(segmentHost, rule.segmentHostSuffixes)) signals++;
             if (matchesPattern(resolved, rule.uriPatterns)) signals++;
@@ -273,6 +276,7 @@ public final class HlsManifestCleaner {
         private final String id;
         private final List<String> segmentHostSuffixes;
         private final List<String> playlistHostSuffixes;
+        private final List<Pattern> playlistHostPatterns;
         private final List<Pattern> uriPatterns;
         private final int minimumSignals;
         private final boolean hasDuration;
@@ -286,6 +290,7 @@ public final class HlsManifestCleaner {
             id = builder.id;
             segmentHostSuffixes = List.copyOf(builder.segmentHostSuffixes);
             playlistHostSuffixes = List.copyOf(builder.playlistHostSuffixes);
+            playlistHostPatterns = compilePatterns(builder.playlistHostPatterns);
             uriPatterns = compilePatterns(builder.uriPatterns);
             minimumSignals = Math.max(1, builder.minimumSignals);
             hasDuration = builder.hasDuration;
@@ -316,6 +321,7 @@ public final class HlsManifestCleaner {
             private final String id;
             private final List<String> segmentHostSuffixes = new ArrayList<>();
             private final List<String> playlistHostSuffixes = new ArrayList<>();
+            private final List<String> playlistHostPatterns = new ArrayList<>();
             private final List<String> uriPatterns = new ArrayList<>();
             private int minimumSignals = 1;
             private boolean hasDuration;
@@ -328,6 +334,7 @@ public final class HlsManifestCleaner {
             private Builder(String id) { this.id = id == null || id.isBlank() ? "unnamed" : id; }
             public Builder segmentHosts(String... values) { if (values != null) Collections.addAll(segmentHostSuffixes, values); return this; }
             public Builder playlistHosts(String... values) { if (values != null) Collections.addAll(playlistHostSuffixes, values); return this; }
+            public Builder playlistHostRegex(String... values) { if (values != null) Collections.addAll(playlistHostPatterns, values); return this; }
             public Builder uriPatterns(String... values) { if (values != null) Collections.addAll(uriPatterns, values); return this; }
             public Builder duration(double min, double max) { hasDuration = true; minDuration = min; maxDuration = max; return this; }
             public Builder minimumSignals(int value) { minimumSignals = value; return this; }
