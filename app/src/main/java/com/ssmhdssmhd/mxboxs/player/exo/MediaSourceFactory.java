@@ -113,10 +113,9 @@ public class MediaSourceFactory implements MediaSource.Factory {
         httpFactory.setDefaultRequestProperties(safeHeaders);
         httpFactory.setPlaylistUrl(playbackUrl);
 
-        // 先过滤 HLS 清单，再将清理后的内容交给缓存层，避免缓存命中绕过过滤器。
-        DataSource.Factory upstreamFactory = new DefaultDataSource.Factory(App.get(), httpFactory);
-        DataSource.Factory filterFactory = M3u8FilterDataSource.wrap(upstreamFactory, playbackUrl, safeHeaders);
-        return getCacheDataSource(filterFactory);
+        // 过滤器必须包在缓存层外面：缓存命中时也要重新处理清单，避免直接返回未过滤内容。
+        DataSource.Factory cachedFactory = getCacheDataSource(new DefaultDataSource.Factory(App.get(), httpFactory));
+        return M3u8FilterDataSource.wrap(cachedFactory, playbackUrl, safeHeaders);
     }
 
     private ExtractorsFactory getExtractorsFactory() {
