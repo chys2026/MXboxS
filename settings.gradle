@@ -31,4 +31,5 @@ include ':app'
 include ':catvod'
 include ':chaquo'
 include ':quickjs'
+include ':hls-filter'
 rootProject.name = "MXboxS"

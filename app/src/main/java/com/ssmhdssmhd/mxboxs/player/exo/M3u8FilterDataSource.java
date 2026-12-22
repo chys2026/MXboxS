@@ -95,7 +95,7 @@ public class M3u8FilterDataSource implements DataSource {
         M3u8Filter.Result result = M3u8Filter.purify(dataSpec.uri.toString(), body);
         byte[] finalBytes;
         HlsManifestCleaner.Result cleaned = HlsManifestCleaner.clean(
-                dataSpec.uri.toString(), body, HlsManifestCleaner.rulesFromSettings());
+                dataSpec.uri.toString(), body, HlsRulesProvider.get());
         if (cleaned.changed) {
             finalBytes = cleaned.manifest.getBytes(StandardCharsets.UTF_8);
             Log.i(TAG, "structured removed " + cleaned.removedSegments + " segments");

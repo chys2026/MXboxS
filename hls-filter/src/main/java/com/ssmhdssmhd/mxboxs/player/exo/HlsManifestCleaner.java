@@ -1,8 +1,6 @@
 package com.ssmhdssmhd.mxboxs.player.exo;
 
-import androidx.annotation.Nullable;
-
-import com.ssmhdssmhd.mxboxs.setting.Setting;
+import javax.annotation.Nullable;
 
 import java.math.BigInteger;
 import java.net.URI;
@@ -26,47 +24,6 @@ public final class HlsManifestCleaner {
 
     private HlsManifestCleaner() {}
 
-    /** 由内置广告标记/URI 特征与用户自定义规则、命名片段组装出结构化规则列表。 */
-    public static List<Rule> rulesFromSettings() {
-        List<Rule> rules = new ArrayList<>();
-
-        rules.add(Rule.builder("builtin.uri")
-                .uriPatterns("(^|[/?&=_.-])(adjump|ads?|adv|advert(?:isement|ising)?|commercial|preroll|pre-roll|midroll|mid-roll|postroll|post-roll|sponsor|scte|vast|vmap|interstitial|bumper)([/?&=_.-]|$)")
-                .minimumSignals(1)
-                .build());
-        rules.add(Rule.builder("builtin.marker")
-                .requireAdMarker()
-                .minimumSignals(1)
-                .build());
-
-        for (Setting.CustomFilterRule rule : Setting.getCustomFilterRules()) {
-            if (rule.value == null || rule.value.trim().isEmpty()) continue;
-            String value = rule.value.trim();
-            if (rule.type == Setting.CustomFilterRule.DOMAIN) {
-                rules.add(Rule.builder("user.domain." + value)
-                        .segmentHosts(value)
-                        .minimumSignals(1)
-                        .build());
-            } else {
-                rules.add(Rule.builder("user.keyword." + value)
-                        .uriPatterns(Pattern.quote(value))
-                        .minimumSignals(1)
-                        .build());
-            }
-        }
-
-        for (Setting.FilterSnippet snippet : Setting.getFilterSnippets()) {
-            if (!snippet.enabled || snippet.pattern.isEmpty()) continue;
-            Rule.Builder builder = Rule.builder("snippet." + snippet.name);
-            builder.uriPatterns(snippet.pattern);
-            builder.minimumSignals(1);
-            try {
-                rules.add(builder.build());
-            } catch (RuntimeException ignored) {
-            }
-        }
-        return rules;
-    }
 
     public static Result clean(@Nullable String baseUrl, @Nullable String manifest, List<Rule> rules) {
         if (manifest == null || rules == null || rules.isEmpty() || !manifest.trim().startsWith("#EXTM3U")) return Result.unchanged(manifest);
