@@ -99,9 +99,12 @@ public class M3u8FilterDataSource implements DataSource {
         byte[] finalBytes;
         if (cleaned.changed) {
             finalBytes = cleaned.manifest.getBytes(StandardCharsets.UTF_8);
-            Log.i(TAG, "filtered " + cleaned.removedSegments + " structured ad segments");
+            Log.i(TAG, "filtered removed=" + cleaned.removedSegments + "/" + cleaned.totalSegments
+                    + " duration=" + cleaned.removedDurationSeconds + "s rules=" + cleaned.ruleCounts);
         } else {
             finalBytes = original;
+            Log.i(TAG, "not filtered reason=" + cleaned.reason + " matched=" + cleaned.removedSegments
+                    + "/" + cleaned.totalSegments + " fallback=" + cleaned.fallback);
         }
         manifestBytes = finalBytes;
         readPosition = 0;

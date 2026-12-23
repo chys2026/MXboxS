@@ -23,6 +23,8 @@ public final class HlsManifestCleaner {
     private static final int MAX_REGEX_COUNT = 32;
     private static final int MAX_REGEX_LENGTH = 512;
     private static final Rule NAMING_RULE = Rule.builder("builtin.naming-anomaly").build();
+    private static final Pattern AD_URI = Pattern.compile(
+            "(?i)(^|[/?&=_.-])(adjump|ads?|adv|advert(?:isement|ising)?|commercial|preroll|pre-roll|midroll|mid-roll|postroll|post-roll|sponsor|scte|vast|vmap|interstitial|bumper)([/?&=_.-]|$)");
 
     private HlsManifestCleaner() {}
 
@@ -41,8 +43,7 @@ public final class HlsManifestCleaner {
             for (Node node : nodes) if (node instanceof Segment segment) segments.add(segment);
             if (segments.isEmpty()) return Result.unchanged(manifest);
 
-            markNamingAnomalies(segments, hasEndList(manifest));
-            markShortDiscontinuityGroups(segments);
+            markAutomaticAds(baseUrl, segments, hasEndList(manifest));
 
             double totalDuration = 0;
             int removedCount = 0;
@@ -71,24 +72,94 @@ public final class HlsManifestCleaner {
                 details.add(new RemovedSegment(host, rule.id, segment.startSeconds, segment.duration));
             }
 
-            if (removedCount == 0) return Result.unchanged(manifest);
-            if (removedCount == segments.size() || (double) removedCount / segments.size() > MAX_REMOVAL_RATIO
-                    || removedDuration > MAX_REMOVED_DURATION_SEC || totalDuration <= 0) return Result.fallback(manifest);
-            if (!hasEndList(manifest) && (leadingRemoved > 0 && !manifest.contains("#EXT-X-MEDIA-SEQUENCE:"))) return Result.fallback(manifest);
+            if (removedCount == 0) return Result.unchanged(manifest, segments.size());
+            if (removedCount == segments.size()) return Result.fallback(manifest, segments.size(), removedCount, "all_segments_matched");
+            if ((double) removedCount / segments.size() > MAX_REMOVAL_RATIO) return Result.fallback(manifest, segments.size(), removedCount, "removal_ratio_limit");
+            if (removedDuration > MAX_REMOVED_DURATION_SEC) return Result.fallback(manifest, segments.size(), removedCount, "removed_duration_limit");
+            if (totalDuration <= 0) return Result.fallback(manifest, segments.size(), removedCount, "invalid_duration");
+            if (!hasEndList(manifest) && (leadingRemoved > 0 && !manifest.contains("#EXT-X-MEDIA-SEQUENCE:"))) return Result.fallback(manifest, segments.size(), removedCount, "live_sequence_missing");
             int discontinuitiesRemoved = 0;
             for (Segment segment : segments) if (segment.removed && segment.discontinuityRemoved) discontinuitiesRemoved++;
-            if (!hasEndList(manifest) && discontinuitiesRemoved > 0 && !manifest.contains("#EXT-X-DISCONTINUITY-SEQUENCE:")) return Result.fallback(manifest);
+            if (!hasEndList(manifest) && discontinuitiesRemoved > 0 && !manifest.contains("#EXT-X-DISCONTINUITY-SEQUENCE:")) return Result.fallback(manifest, segments.size(), removedCount, "live_discontinuity_sequence_missing");
 
             String output = render(nodes, manifest.endsWith("\n"), leadingRemoved, discontinuitiesRemoved);
-            if (!isPlayable(output)) return Result.fallback(manifest);
-            return new Result(output, true, false, removedCount, removedDuration,
+            if (!isPlayable(output)) return Result.fallback(manifest, segments.size(), removedCount, "output_not_playable");
+            return new Result(output, true, false, removedCount, removedDuration, segments.size(), "filtered",
                     Collections.unmodifiableMap(counts), Collections.unmodifiableList(details));
         } catch (RuntimeException e) {
-            return Result.fallback(manifest);
+            return Result.fallback(manifest, 0, 0, "parse_error:" + e.getClass().getSimpleName());
         }
     }
 
-    private static void markShortDiscontinuityGroups(List<Segment> segments) {
+    private static void markAutomaticAds(@Nullable String baseUrl, List<Segment> segments, boolean endList) {
+        markNamingAnomalies(segments, endList);
+        List<List<Segment>> groups = splitGroups(segments);
+        if (groups.size() < 2) return;
+
+        double mainDuration = 0;
+        int mainCount = 0;
+        for (List<Segment> group : groups) {
+            double duration = groupDuration(group);
+            if (duration > mainDuration) {
+                mainDuration = duration;
+                mainCount = group.size();
+            }
+        }
+        if (mainDuration <= 0) return;
+
+        String mainHost = "";
+        String mainPath = "";
+        List<Segment> longest = null;
+        for (List<Segment> group : groups) if (groupDuration(group) == mainDuration) { longest = group; break; }
+        if (longest != null && !longest.isEmpty()) {
+            String uri = resolve(baseUrl, longest.get(0).uri);
+            mainHost = host(uri);
+            mainPath = directory(path(uri));
+        }
+
+        for (List<Segment> group : groups) {
+            if (group.isEmpty() || (group.size() == mainCount && groupDuration(group) == mainDuration)) continue;
+            double duration = groupDuration(group);
+            int score = 0;
+            boolean explicitAd = false;
+            boolean sequenceGap = hasSequenceGap(group);
+            boolean lengthOutlier = false;
+            for (Segment segment : group) {
+                String uri = resolve(baseUrl, segment.uri);
+                String lower = uri.toLowerCase(Locale.ROOT);
+                boolean uriAd = AD_URI.matcher(lower).find();
+                boolean hostAd = containsAdHost(host(uri));
+                if (uriAd || hostAd || segment.adMarker) {
+                    explicitAd = true;
+                    segment.namingAd = true;
+                }
+                if (segment.namingAd) lengthOutlier = true;
+            }
+            if (explicitAd) score += 3;
+            if (lengthOutlier) score += 2;
+            if (sequenceGap) score += 2;
+            boolean shortGroup = group.size() <= 3 && duration > 0 && duration <= 30
+                    && duration < mainDuration * 0.30;
+            if (shortGroup) score += 2;
+            boolean diffHost = false;
+            boolean diffPath = false;
+            for (Segment segment : group) {
+                String uri = resolve(baseUrl, segment.uri);
+                String segmentHost = host(uri);
+                String segmentPath = directory(path(uri));
+                if (!mainHost.isEmpty() && !segmentHost.isEmpty() && !segmentHost.equals(mainHost)) diffHost = true;
+                if (!mainPath.isEmpty() && !segmentPath.isEmpty() && !segmentPath.equals(mainPath)) diffPath = true;
+            }
+            if (diffHost) score++;
+            if (diffPath) score++;
+            if (group.size() * 1.0 <= Math.max(1, mainCount) * 0.30) score++;
+            if (score >= 3 && (!shortGroup || diffHost || diffPath || explicitAd || sequenceGap || lengthOutlier)) {
+                for (Segment segment : group) segment.namingAd = true;
+            }
+        }
+    }
+
+    private static List<List<Segment>> splitGroups(List<Segment> segments) {
         List<List<Segment>> groups = new ArrayList<>();
         List<Segment> current = new ArrayList<>();
         for (Segment segment : segments) {
@@ -99,23 +170,29 @@ public final class HlsManifestCleaner {
             current.add(segment);
         }
         if (!current.isEmpty()) groups.add(current);
-        if (groups.size() < 2) return;
+        return groups;
+    }
 
-        double mainDuration = 0;
-        for (List<Segment> group : groups) {
-            double duration = 0;
-            for (Segment segment : group) duration += segment.duration;
-            if (duration > mainDuration) mainDuration = duration;
-        }
-        if (mainDuration <= 0) return;
-        for (List<Segment> group : groups) {
-            double duration = 0;
-            for (Segment segment : group) duration += segment.duration;
-            if (group.size() >= 2 && group.size() <= 3 && duration > 0 && duration <= 30
-                    && duration < mainDuration * 0.30) {
-                for (Segment segment : group) segment.namingAd = true;
-            }
-        }
+    private static double groupDuration(List<Segment> group) {
+        double duration = 0;
+        for (Segment segment : group) duration += segment.duration;
+        return duration;
+    }
+
+    private static String directory(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? "" : path.substring(0, slash + 1);
+    }
+
+    private static boolean containsAdHost(String host) {
+        String lower = host.toLowerCase(Locale.ROOT);
+        return lower.contains("adservice") || lower.contains("adserver") || lower.contains("adsystem")
+                || lower.contains("doubleclick") || lower.contains("googlesyndication")
+                || lower.contains("advertising") || lower.contains("moatads")
+                || lower.contains("scorecardresearch") || lower.contains("quantserve")
+                || lower.contains("adnxs") || lower.contains("amazon-adsystem")
+                || lower.contains("smaato") || lower.contains("adcolony")
+                || lower.contains("applovin") || lower.contains("unityads") || lower.contains("vungle");
     }
 
     private static void markNamingAnomalies(List<Segment> segments, boolean endList) {
@@ -487,24 +564,32 @@ public final class HlsManifestCleaner {
         public final boolean changed;
         public final boolean fallback;
         public final int removedSegments;
+        public final int totalSegments;
+        public final String reason;
         public final double removedDurationSeconds;
         public final Map<String, Integer> ruleCounts;
         public final List<RemovedSegment> removedDetails;
 
         private Result(String manifest, boolean changed, boolean fallback, int removedSegments,
-                       double removedDurationSeconds, Map<String, Integer> ruleCounts,
+                       double removedDurationSeconds, int totalSegments, String reason, Map<String, Integer> ruleCounts,
                        List<RemovedSegment> removedDetails) {
             this.manifest = manifest;
             this.changed = changed;
             this.fallback = fallback;
             this.removedSegments = removedSegments;
+            this.totalSegments = totalSegments;
+            this.reason = reason;
             this.removedDurationSeconds = removedDurationSeconds;
             this.ruleCounts = ruleCounts;
             this.removedDetails = removedDetails;
         }
 
-        private static Result unchanged(String manifest) { return new Result(manifest, false, false, 0, 0, Map.of(), List.of()); }
-        private static Result fallback(String manifest) { return new Result(manifest, false, true, 0, 0, Map.of(), List.of()); }
+        private static Result unchanged(String manifest) { return unchanged(manifest, 0); }
+        private static Result unchanged(String manifest, int totalSegments) { return new Result(manifest, false, false, 0, 0, totalSegments, "no_match", Map.of(), List.of()); }
+        private static Result fallback(String manifest) { return fallback(manifest, 0, 0, "fallback"); }
+        private static Result fallback(String manifest, int totalSegments, int removedSegments, String reason) {
+            return new Result(manifest, false, true, removedSegments, 0, totalSegments, reason, Map.of(), List.of());
+        }
     }
 
     private interface Node { List<String> lines(); }

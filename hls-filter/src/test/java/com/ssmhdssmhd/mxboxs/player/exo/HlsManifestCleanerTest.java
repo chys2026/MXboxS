@@ -41,6 +41,8 @@ public class HlsManifestCleanerTest {
                 List.of(HlsManifestCleaner.Rule.builder("r3").segmentHosts("ads.example.com").build()));
         assertTrue(res.fallback);
         assertFalse(res.changed);
+        assertEquals("removal_ratio_limit", res.reason);
+        assertEquals(2, res.removedSegments);
         assertEquals(m, res.manifest);
     }
 
@@ -120,6 +122,40 @@ public class HlsManifestCleanerTest {
                 + "#EXTINF:8.0,\nseg0006.ts\n#EXTINF:8.0,\nseg0007.ts\n"
                 + "#EXTINF:8.0,\nseg0008.ts\n#EXTINF:8.0,\nseg0009.ts\n"
                 + "#EXT-X-ENDLIST\n";
+        HlsManifestCleaner.Result res = HlsManifestCleaner.clean(BASE, m, List.of());
+        assertFalse(res.changed);
+        assertEquals(m, res.manifest);
+    }
+
+    @Test
+    public void detectsShortCrossDomainAdGroupWithoutAdKeywords() {
+        String m = "#EXTM3U\n#EXT-X-TARGETDURATION:8\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0001.ts\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0002.ts\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0003.ts\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0004.ts\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0005.ts\n#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:3.0,\nhttps://media-cdn.example/x91.ts\n"
+                + "#EXTINF:3.0,\nhttps://media-cdn.example/x92.ts\n#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0006.ts\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0007.ts\n"
+                + "#EXTINF:8.0,\nhttps://main.example/v/seg0008.ts\n"
+                + "#EXT-X-ENDLIST\n";
+        HlsManifestCleaner.Result res = HlsManifestCleaner.clean(BASE, m, List.of());
+        assertTrue(res.changed);
+        assertFalse(res.manifest.contains("x91.ts"));
+        assertFalse(res.manifest.contains("x92.ts"));
+        assertTrue(res.manifest.contains("seg0006.ts"));
+    }
+
+    @Test
+    public void preservesNormalLongDiscontinuityGroup() {
+        String m = "#EXTM3U\\n#EXT-X-TARGETDURATION:8\\n"
+                + "#EXTINF:8.0,\nmain-1.ts\n#EXTINF:8.0,\nmain-2.ts\n"
+                + "#EXTINF:8.0,\nmain-3.ts\n#EXTINF:8.0,\nmain-4.ts\n"
+                + "#EXT-X-DISCONTINUITY\n#EXTINF:8.0,\nsegment-5.ts\n"
+                + "#EXTINF:8.0,\nsegment-6.ts\n#EXTINF:8.0,\nsegment-7.ts\n"
+                + "#EXTINF:8.0,\nsegment-8.ts\n#EXT-X-ENDLIST\n";
         HlsManifestCleaner.Result res = HlsManifestCleaner.clean(BASE, m, List.of());
         assertFalse(res.changed);
         assertEquals(m, res.manifest);
