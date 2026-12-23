@@ -77,12 +77,14 @@ public class HlsManifestCleanerTest {
     }
 
     @Test
-    public void fallsBackForMiddleLiveSegment() {
+    public void removesMiddleLiveSegmentWithoutDiscardingPlaylist() {
         String m = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:8.0,\nmain-1.ts\n#EXTINF:7.0,\nhttps://ads.example.com/ad.ts\n#EXTINF:8.0,\nmain-2.ts\n";
         HlsManifestCleaner.Result res = HlsManifestCleaner.clean(BASE, m,
                 List.of(HlsManifestCleaner.Rule.builder("r7").segmentHosts("ads.example.com").build()));
-        assertTrue(res.fallback);
-        assertFalse(res.changed);
+        assertTrue(res.changed);
+        assertFalse(res.fallback);
+        assertFalse(res.manifest.contains("ad.ts"));
+        assertTrue(res.manifest.contains("main-1.ts"));
     }
 
     @Test

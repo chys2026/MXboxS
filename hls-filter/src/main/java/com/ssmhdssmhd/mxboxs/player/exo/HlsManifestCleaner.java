@@ -42,6 +42,7 @@ public final class HlsManifestCleaner {
             if (segments.isEmpty()) return Result.unchanged(manifest);
 
             markNamingAnomalies(segments, hasEndList(manifest));
+            markShortDiscontinuityGroups(segments);
 
             double totalDuration = 0;
             int removedCount = 0;
@@ -58,11 +59,10 @@ public final class HlsManifestCleaner {
                     retainedSeen = true;
                     continue;
                 }
-                if (!hasEndList(manifest) && retainedSeen) return Result.fallback(manifest);
                 segment.removed = true;
                 removedCount++;
                 removedDuration += segment.duration;
-                if (!hasEndList(manifest)) {
+                if (!hasEndList(manifest) && !retainedSeen) {
                     leadingRemoved++;
                     if (segment.discontinuityBefore) segment.discontinuityRemoved = true;
                 }
@@ -85,6 +85,36 @@ public final class HlsManifestCleaner {
                     Collections.unmodifiableMap(counts), Collections.unmodifiableList(details));
         } catch (RuntimeException e) {
             return Result.fallback(manifest);
+        }
+    }
+
+    private static void markShortDiscontinuityGroups(List<Segment> segments) {
+        List<List<Segment>> groups = new ArrayList<>();
+        List<Segment> current = new ArrayList<>();
+        for (Segment segment : segments) {
+            if (segment.discontinuityBefore && !current.isEmpty()) {
+                groups.add(current);
+                current = new ArrayList<>();
+            }
+            current.add(segment);
+        }
+        if (!current.isEmpty()) groups.add(current);
+        if (groups.size() < 2) return;
+
+        double mainDuration = 0;
+        for (List<Segment> group : groups) {
+            double duration = 0;
+            for (Segment segment : group) duration += segment.duration;
+            if (duration > mainDuration) mainDuration = duration;
+        }
+        if (mainDuration <= 0) return;
+        for (List<Segment> group : groups) {
+            double duration = 0;
+            for (Segment segment : group) duration += segment.duration;
+            if (group.size() >= 2 && group.size() <= 3 && duration > 0 && duration <= 30
+                    && duration < mainDuration * 0.30) {
+                for (Segment segment : group) segment.namingAd = true;
+            }
         }
     }
 

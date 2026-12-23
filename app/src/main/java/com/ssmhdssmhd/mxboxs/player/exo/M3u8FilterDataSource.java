@@ -60,7 +60,7 @@ public class M3u8FilterDataSource implements DataSource {
 
     public static DataSource.Factory wrap(DataSource.Factory base, @Nullable String playbackUrl,
                                           @NonNull Map<String, String> headers) {
-        if (!Setting.isAdblock() || playbackUrl == null || !looksLikeHls(playbackUrl)) return base;
+        if (!Setting.isAdblock() || playbackUrl == null) return base;
         return () -> new M3u8FilterDataSource(base.createDataSource(), playbackUrl, headers);
     }
 
@@ -80,7 +80,9 @@ public class M3u8FilterDataSource implements DataSource {
         clearManifest();
         currentUri = dataSpec.uri;
         long upstreamLength = upstream.open(dataSpec);
-        if (dataSpec.position != 0 || !looksLikeHls(dataSpec.uri.toString())) return upstreamLength;
+        if (dataSpec.position != 0 || (!looksLikeHls(dataSpec.uri.toString()) && !isHlsResponse())) {
+            return upstreamLength;
+        }
 
         byte[] original = readManifest(upstreamLength);
         if (original == null) return upstreamLength;
@@ -105,6 +107,17 @@ public class M3u8FilterDataSource implements DataSource {
         readPosition = 0;
         servingManifest = true;
         return finalBytes.length;
+    }
+
+    private boolean isHlsResponse() {
+        for (Map.Entry<String, List<String>> entry : upstream.getResponseHeaders().entrySet()) {
+            if (!"content-type".equalsIgnoreCase(entry.getKey())) continue;
+            for (String value : entry.getValue()) {
+                String lower = value == null ? "" : value.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("mpegurl") || lower.contains("m3u")) return true;
+            }
+        }
+        return false;
     }
 
     @Nullable
