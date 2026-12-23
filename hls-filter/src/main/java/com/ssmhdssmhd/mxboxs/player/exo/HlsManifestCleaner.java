@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Pure HLS manifest cleaner. Network and playback concerns stay outside this class. */
@@ -21,12 +22,13 @@ public final class HlsManifestCleaner {
     private static final int MAX_MANIFEST_LINES = 20_000;
     private static final int MAX_REGEX_COUNT = 32;
     private static final int MAX_REGEX_LENGTH = 512;
+    private static final Rule NAMING_RULE = Rule.builder("builtin.naming-anomaly").build();
 
     private HlsManifestCleaner() {}
 
 
     public static Result clean(@Nullable String baseUrl, @Nullable String manifest, List<Rule> rules) {
-        if (manifest == null || rules == null || rules.isEmpty() || !manifest.trim().startsWith("#EXTM3U")) return Result.unchanged(manifest);
+        if (manifest == null || rules == null || !manifest.trim().startsWith("#EXTM3U")) return Result.unchanged(manifest);
         if (isMaster(manifest)) return Result.unchanged(manifest);
         if (manifest.length() > MAX_MANIFEST_CHARS || lineCount(manifest) > MAX_MANIFEST_LINES
                 || manifest.contains("#EXT-X-BYTERANGE") || manifest.contains("#EXT-X-PART:")
@@ -39,6 +41,8 @@ public final class HlsManifestCleaner {
             for (Node node : nodes) if (node instanceof Segment segment) segments.add(segment);
             if (segments.isEmpty()) return Result.unchanged(manifest);
 
+            markNamingAnomalies(segments, hasEndList(manifest));
+
             double totalDuration = 0;
             int removedCount = 0;
             double removedDuration = 0;
@@ -49,7 +53,7 @@ public final class HlsManifestCleaner {
 
             for (Segment segment : segments) {
                 totalDuration += segment.duration;
-                Rule rule = match(baseUrl, segment, rules);
+                Rule rule = segment.namingAd ? NAMING_RULE : match(baseUrl, segment, rules);
                 if (rule == null) {
                     retainedSeen = true;
                     continue;
@@ -82,6 +86,107 @@ public final class HlsManifestCleaner {
         } catch (RuntimeException e) {
             return Result.fallback(manifest);
         }
+    }
+
+    private static void markNamingAnomalies(List<Segment> segments, boolean endList) {
+        if (!endList) return;
+        Map<String, List<Segment>> groups = new LinkedHashMap<>();
+        for (Segment segment : segments) {
+            String path = path(resolve(null, segment.uri));
+            int slash = path.lastIndexOf('/');
+            String directory = slash < 0 ? "" : path.substring(0, slash + 1);
+            groups.computeIfAbsent(directory, ignored -> new ArrayList<>()).add(segment);
+        }
+        for (int i = 0; i < segments.size(); i++) {
+            Segment start = segments.get(i);
+            if (!start.discontinuityBefore) continue;
+            List<Segment> group = new ArrayList<>();
+            double duration = 0;
+            for (int j = i; j < segments.size() && group.size() < 4; j++) {
+                Segment segment = segments.get(j);
+                if (j > i && segment.discontinuityBefore) break;
+                group.add(segment);
+                duration += segment.duration;
+            }
+            if (group.size() > 3 || duration <= 0 || duration > 30) continue;
+            if (hasFilenameLengthOutlier(group, groups)) {
+                for (Segment segment : group) {
+                    if (isFilenameLengthOutlier(segment, groups)) segment.namingAd = true;
+                }
+            }
+            if (hasSequenceGap(group)) {
+                for (Segment segment : group) {
+                    if (isSequenceOutlier(segment, group)) segment.namingAd = true;
+                }
+            }
+        }
+    }
+
+    private static boolean hasFilenameLengthOutlier(List<Segment> group, Map<String, List<Segment>> directories) {
+        for (Segment segment : group) if (isFilenameLengthOutlier(segment, directories)) return true;
+        return false;
+    }
+
+    private static boolean isFilenameLengthOutlier(Segment segment, Map<String, List<Segment>> directories) {
+        for (List<Segment> siblings : directories.values()) {
+            if (siblings.size() < 5) continue;
+            Map<Integer, Integer> lengths = new LinkedHashMap<>();
+            for (Segment sibling : siblings) lengths.merge(filename(sibling.uri).length(), 1, Integer::sum);
+            int commonLength = 0;
+            int commonCount = 0;
+            for (Map.Entry<Integer, Integer> entry : lengths.entrySet()) {
+                if (entry.getValue() > commonCount) { commonLength = entry.getKey(); commonCount = entry.getValue(); }
+            }
+            if (commonCount < 4 || commonCount * 1.0 / siblings.size() < 0.7) continue;
+            if (siblings.contains(segment) && filename(segment.uri).length() != commonLength) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasSequenceGap(List<Segment> group) {
+        List<BigInteger> values = new ArrayList<>();
+        for (Segment segment : group) {
+            Matcher matcher = Pattern.compile("(\\d+)(?=\\.[^.]+(?:[?#].*)?$)").matcher(filename(segment.uri));
+            if (!matcher.find()) return false;
+            values.add(new BigInteger(matcher.group(1)));
+        }
+        if (values.size() < 2) return false;
+        BigInteger min = Collections.min(values);
+        BigInteger max = Collections.max(values);
+        BigInteger expected = BigInteger.valueOf(values.size() - 1L);
+        return max.subtract(min).subtract(expected).compareTo(BigInteger.valueOf(2)) >= 0;
+    }
+
+    private static boolean isSequenceOutlier(Segment target, List<Segment> group) {
+        Matcher targetMatcher = Pattern.compile("(\\d+)(?=\\.[^.]+(?:[?#].*)?$)").matcher(filename(target.uri));
+        if (!targetMatcher.find()) return false;
+        BigInteger targetValue = new BigInteger(targetMatcher.group(1));
+        List<BigInteger> others = new ArrayList<>();
+        for (Segment segment : group) {
+            if (segment == target) continue;
+            Matcher matcher = Pattern.compile("(\\d+)(?=\\.[^.]+(?:[?#].*)?$)").matcher(filename(segment.uri));
+            if (!matcher.find()) return false;
+            others.add(new BigInteger(matcher.group(1)));
+        }
+        if (others.size() < 2) return false;
+        BigInteger min = Collections.min(others);
+        BigInteger max = Collections.max(others);
+        BigInteger range = max.subtract(min);
+        BigInteger gap = targetValue.compareTo(min) < 0 ? min.subtract(targetValue)
+                : targetValue.compareTo(max) > 0 ? targetValue.subtract(max) : BigInteger.ZERO;
+        return range.compareTo(BigInteger.valueOf(others.size())) <= 0
+                && gap.compareTo(BigInteger.valueOf(others.size() + 2L)) >= 0;
+    }
+
+    private static String path(String uri) {
+        try { return URI.create(uri).getPath() == null ? uri : URI.create(uri).getPath(); }
+        catch (RuntimeException e) { return uri; }
+    }
+
+    private static String filename(String uri) {
+        String path = path(uri);
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? path : path.substring(slash + 1);
     }
 
     private static Rule match(@Nullable String baseUrl, Segment segment, List<Rule> rules) {
@@ -383,6 +488,7 @@ public final class HlsManifestCleaner {
         final boolean discontinuityBefore;
         final boolean adMarker;
         boolean removed;
+        boolean namingAd;
         boolean discontinuityRemoved;
 
         Segment(List<String> leading, String uri, double duration, double startSeconds, boolean discontinuityBefore, boolean adMarker) {

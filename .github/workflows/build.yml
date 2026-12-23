@@ -127,6 +127,26 @@ jobs:
           echo "=== All files in outputs ==="
           ls -laR app/build/outputs/ 2>/dev/null || echo "No outputs directory"
 
+      - name: Verify APK signatures
+        run: |
+          set -e
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found in Android SDK build-tools"
+            exit 1
+          fi
+          APK_COUNT=0
+          while IFS= read -r APK; do
+            [ -n "$APK" ] || continue
+            echo "Verifying signature: $APK"
+            "$APKSIGNER" verify --verbose "$APK"
+            APK_COUNT=$((APK_COUNT + 1))
+          done < <(find app/build/outputs/apk -type f -name "*.apk" | sort)
+          if [ "$APK_COUNT" -eq 0 ]; then
+            echo "ERROR: no APKs found for signature verification"
+            exit 1
+          fi
+
       - name: Collect APKs
         run: |
           set -e

@@ -95,6 +95,35 @@ public class HlsManifestCleanerTest {
     }
 
     @Test
+    public void removesShortDiscontinuityGroupWithFilenameLengthOutlier() {
+        String m = "#EXTM3U\n#EXT-X-TARGETDURATION:8\n"
+                + "#EXTINF:8.0,\nseg0001.ts\n#EXTINF:8.0,\nseg0002.ts\n"
+                + "#EXTINF:8.0,\nseg0003.ts\n#EXTINF:8.0,\nseg0004.ts\n"
+                + "#EXTINF:8.0,\nseg0005.ts\n#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:5.0,\nlongadvertisement0001.ts\n#EXTINF:5.0,\nlongadvertisement0002.ts\n#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:8.0,\nseg0006.ts\n#EXT-X-ENDLIST\n";
+        HlsManifestCleaner.Result res = HlsManifestCleaner.clean(BASE, m, List.of());
+        assertTrue(res.changed);
+        assertFalse(res.manifest.contains("longadvertisement0001.ts"));
+        assertFalse(res.manifest.contains("longadvertisement0002.ts"));
+        assertTrue(res.manifest.contains("seg0006.ts"));
+    }
+
+    @Test
+    public void preservesContinuousSequenceAcrossDiscontinuity() {
+        String m = "#EXTM3U\n#EXT-X-TARGETDURATION:8\n"
+                + "#EXTINF:8.0,\nseg0001.ts\n#EXTINF:8.0,\nseg0002.ts\n"
+                + "#EXTINF:8.0,\nseg0003.ts\n#EXTINF:8.0,\nseg0004.ts\n"
+                + "#EXTINF:8.0,\nseg0005.ts\n#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:8.0,\nseg0006.ts\n#EXTINF:8.0,\nseg0007.ts\n"
+                + "#EXTINF:8.0,\nseg0008.ts\n#EXTINF:8.0,\nseg0009.ts\n"
+                + "#EXT-X-ENDLIST\n";
+        HlsManifestCleaner.Result res = HlsManifestCleaner.clean(BASE, m, List.of());
+        assertFalse(res.changed);
+        assertEquals(m, res.manifest);
+    }
+
+    @Test
     public void playlistHostRegexScopesRule() {
         String m = "#EXTM3U\n#EXTINF:7.0,\nhttps://ads.example.com/ad.ts\n#EXTINF:8.0,\nmain-1.ts\n#EXTINF:8.0,\nmain-2.ts\n#EXTINF:8.0,\nmain-3.ts\n#EXT-X-ENDLIST\n";
         // 清单 host 匹配 video.example.com → 命中；规则限定 playlistHostRegex 才生效
