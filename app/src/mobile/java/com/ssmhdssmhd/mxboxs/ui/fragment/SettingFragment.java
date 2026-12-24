@@ -35,6 +35,7 @@ import com.ssmhdssmhd.mxboxs.impl.SiteListener;
 import com.ssmhdssmhd.mxboxs.setting.PlayerSetting;
 import com.ssmhdssmhd.mxboxs.setting.Setting;
 import com.ssmhdssmhd.mxboxs.ui.activity.HomeActivity;
+import com.ssmhdssmhd.mxboxs.ui.activity.HlsAdFilterLogActivity;
 import com.ssmhdssmhd.mxboxs.ui.activity.SettingAdvancedActivity;
 import com.ssmhdssmhd.mxboxs.ui.activity.SettingAiActivity;
 import com.ssmhdssmhd.mxboxs.ui.base.BaseFragment;
@@ -168,6 +169,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
         mBinding.wallSound.setOnClickListener(this::setWallSound);
 
         mBinding.advanced.setOnClickListener(this::onAdvanced);
+        mBinding.hlsAdFilterLogs.setOnClickListener(this::onHlsAdFilterLogs);
         mBinding.versionLabel.setOnClickListener(this::onVersionLabelClick);
     }
 
@@ -389,6 +391,10 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
     }
     private void onAdvanced(View view) {
         SettingAdvancedActivity.start(requireActivity());
+    }
+
+    private void onHlsAdFilterLogs(View view) {
+        startActivity(new Intent(requireActivity(), HlsAdFilterLogActivity.class));
     }
 
     private void onVersionLabelClick(View view) {

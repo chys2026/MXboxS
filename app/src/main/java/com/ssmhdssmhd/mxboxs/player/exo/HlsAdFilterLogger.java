@@ -3,6 +3,20 @@ package com.ssmhdssmhd.mxboxs.player.exo;
 import android.net.Uri;
 import android.util.Log;
 
+import com.ssmhdssmhd.mxboxs.App;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 import androidx.annotation.Nullable;
 
 import java.util.Map;
@@ -11,6 +25,8 @@ import java.util.Map;
 public final class HlsAdFilterLogger {
 
     private static final String TAG = "HlsAdFilter";
+    private static final String FILE_NAME = "hls-ad-filter.log";
+    private static final long MAX_FILE_BYTES = 512 * 1024;
 
     private HlsAdFilterLogger() {}
 
@@ -48,7 +64,71 @@ public final class HlsAdFilterLogger {
         for (int i = 0; i + 1 < values.length; i += 2) {
             out.append(' ').append(values[i]).append('=').append(format(values[i + 1]));
         }
-        return out.toString();
+        String message = out.toString();
+        persist(message);
+        return message;
+    }
+
+    public static synchronized String readAll() {
+        File file = logFile();
+        if (!file.isFile()) return "暂无去广告日志。播放一次 HLS 视频后，日志会显示在这里。";
+        try {
+            StringBuilder out = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8))) {
+                char[] buffer = new char[8192];
+                int read;
+                while ((read = reader.read(buffer)) != -1) out.append(buffer, 0, read);
+            }
+            return out.toString();
+        } catch (IOException e) {
+            return "读取日志失败：" + e.getClass().getSimpleName();
+        }
+    }
+
+    public static synchronized void clear() {
+        File file = logFile();
+        if (file.exists() && !file.delete()) {
+            try { new FileOutputStream(file).close(); }
+            catch (IOException ignored) {}
+        }
+    }
+
+    private static synchronized void persist(String message) {
+        try {
+            File file = logFile();
+            file.getParentFile().mkdirs();
+            String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT)
+                    .format(new Date()) + " " + message + System.lineSeparator();
+            try (OutputStreamWriter writer = new OutputStreamWriter(
+                    new FileOutputStream(file, true), StandardCharsets.UTF_8)) {
+                writer.write(line);
+            }
+            if (file.length() > MAX_FILE_BYTES) {
+                trimToTail(file);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void trimToTail(File file) throws IOException {
+        int keep = (int) (MAX_FILE_BYTES * 0.75);
+        byte[] data = new byte[(int) file.length()];
+        try (FileInputStream in = new FileInputStream(file)) {
+            int offset = 0;
+            int read;
+            while (offset < data.length && (read = in.read(data, offset, data.length - offset)) != -1) offset += read;
+        }
+        int start = Math.max(0, data.length - keep);
+        while (start < data.length && data[start] != '\n') start++;
+        int begin = Math.min(start + 1, data.length);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(data, begin, data.length - begin);
+        }
+    }
+
+    private static File logFile() {
+        return new File(App.get().getFilesDir(), FILE_NAME);
     }
 
     private static String format(Object value) {

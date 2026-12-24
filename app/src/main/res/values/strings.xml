@@ -2,6 +2,9 @@
 
     <!-- App -->
     <string name="app_name">MXboxS</string>
+    <string name="hls_ad_filter_logs">去广告日志</string>
+    <string name="refresh">刷新</string>
+    <string name="clear">清空</string>
 
     <!-- Live -->
     <string name="live_pass">Pass</string>
