@@ -44,6 +44,7 @@ public final class HlsManifestCleaner {
             if (segments.isEmpty()) return Result.unchanged(manifest);
 
             markAutomaticAds(baseUrl, segments, hasEndList(manifest));
+            markGlobalMinority(baseUrl, segments);
 
             double totalDuration = 0;
             int removedCount = 0;
@@ -89,6 +90,43 @@ public final class HlsManifestCleaner {
         } catch (RuntimeException e) {
             return Result.fallback(manifest, 0, 0, "parse_error:" + e.getClass().getSimpleName());
         }
+    }
+
+    private static void markGlobalMinority(@Nullable String baseUrl, List<Segment> segments) {
+        if (segments.size() < 4) return;
+        Map<String, Integer> hostCount = new LinkedHashMap<>();
+        Map<String, Integer> dirCount = new LinkedHashMap<>();
+        for (Segment segment : segments) {
+            String uri = resolve(baseUrl, segment.uri);
+            hostCount.merge(host(uri), 1, Integer::sum);
+            dirCount.merge(directory(path(uri)), 1, Integer::sum);
+        }
+        if (hostCount.size() <= 1 && dirCount.size() <= 1) return;
+        String mainHost = maxKey(hostCount);
+        String mainDir = maxKey(dirCount);
+        int total = segments.size();
+        for (Segment segment : segments) {
+            String uri = resolve(baseUrl, segment.uri);
+            String host = host(uri);
+            String dir = directory(path(uri));
+            boolean minorHost = hostCount.size() > 1 && !host.equals(mainHost)
+                    && hostCount.getOrDefault(host, 0) * 100 / Math.max(1, total) < 15;
+            boolean minorDir = dirCount.size() > 1 && !dir.equals(mainDir)
+                    && dirCount.getOrDefault(dir, 0) * 100 / Math.max(1, total) < 15;
+            if (minorHost || minorDir) segment.namingAd = true;
+        }
+    }
+
+    private static String maxKey(Map<String, Integer> map) {
+        String key = "";
+        int max = -1;
+        for (Map.Entry<String, Integer> entry : map.entrySet()) {
+            if (entry.getValue() > max) {
+                max = entry.getValue();
+                key = entry.getKey();
+            }
+        }
+        return key;
     }
 
     private static void markAutomaticAds(@Nullable String baseUrl, List<Segment> segments, boolean endList) {
@@ -196,7 +234,6 @@ public final class HlsManifestCleaner {
     }
 
     private static void markNamingAnomalies(List<Segment> segments, boolean endList) {
-        if (!endList) return;
         Map<String, List<Segment>> groups = new LinkedHashMap<>();
         for (Segment segment : segments) {
             String path = path(resolve(null, segment.uri));
@@ -204,50 +241,26 @@ public final class HlsManifestCleaner {
             String directory = slash < 0 ? "" : path.substring(0, slash + 1);
             groups.computeIfAbsent(directory, ignored -> new ArrayList<>()).add(segment);
         }
-        for (int i = 0; i < segments.size(); i++) {
-            Segment start = segments.get(i);
-            if (!start.discontinuityBefore) continue;
-            List<Segment> group = new ArrayList<>();
-            double duration = 0;
-            for (int j = i; j < segments.size() && group.size() < 4; j++) {
-                Segment segment = segments.get(j);
-                if (j > i && segment.discontinuityBefore) break;
-                group.add(segment);
-                duration += segment.duration;
-            }
-            if (group.size() > 3 || duration <= 0 || duration > 30) continue;
-            if (hasFilenameLengthOutlier(group, groups)) {
-                for (Segment segment : group) {
-                    if (isFilenameLengthOutlier(segment, groups)) segment.namingAd = true;
-                }
-            }
-            if (hasSequenceGap(group)) {
-                for (Segment segment : group) {
-                    if (isSequenceOutlier(segment, group)) segment.namingAd = true;
-                }
-            }
-        }
-    }
-
-    private static boolean hasFilenameLengthOutlier(List<Segment> group, Map<String, List<Segment>> directories) {
-        for (Segment segment : group) if (isFilenameLengthOutlier(segment, directories)) return true;
-        return false;
-    }
-
-    private static boolean isFilenameLengthOutlier(Segment segment, Map<String, List<Segment>> directories) {
-        for (List<Segment> siblings : directories.values()) {
+        for (List<Segment> siblings : groups.values()) {
             if (siblings.size() < 5) continue;
-            Map<Integer, Integer> lengths = new LinkedHashMap<>();
-            for (Segment sibling : siblings) lengths.merge(filename(sibling.uri).length(), 1, Integer::sum);
+            Map<Integer, Integer> lengthCount = new LinkedHashMap<>();
+            for (Segment sibling : siblings) lengthCount.merge(filename(sibling.uri).length(), 1, Integer::sum);
             int commonLength = 0;
             int commonCount = 0;
-            for (Map.Entry<Integer, Integer> entry : lengths.entrySet()) {
+            for (Map.Entry<Integer, Integer> entry : lengthCount.entrySet()) {
                 if (entry.getValue() > commonCount) { commonLength = entry.getKey(); commonCount = entry.getValue(); }
             }
-            if (commonCount < 4 || commonCount * 1.0 / siblings.size() < 0.7) continue;
-            if (siblings.contains(segment) && filename(segment.uri).length() != commonLength) return true;
+            if (commonCount >= 4 && commonCount * 1.0 / siblings.size() >= 0.7) {
+                for (Segment sibling : siblings) {
+                    if (filename(sibling.uri).length() != commonLength) sibling.namingAd = true;
+                }
+            }
+            if (hasSequenceGap(siblings)) {
+                for (Segment sibling : siblings) {
+                    if (isSequenceOutlier(sibling, siblings)) sibling.namingAd = true;
+                }
+            }
         }
-        return false;
     }
 
     private static boolean hasSequenceGap(List<Segment> group) {
