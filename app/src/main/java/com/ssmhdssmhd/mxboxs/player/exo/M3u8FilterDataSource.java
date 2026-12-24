@@ -1,8 +1,6 @@
 package com.ssmhdssmhd.mxboxs.player.exo;
 
 import android.net.Uri;
-import android.util.Log;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
@@ -22,7 +20,6 @@ import java.util.Map;
 /** Filters HLS manifests while leaving media segments on the upstream data source. */
 public class M3u8FilterDataSource implements DataSource {
 
-    private static final String TAG = "M3u8FilterDS";
     private static final int MANIFEST_LIMIT_BYTES = 4 * 1024 * 1024;
 
     private final DataSource upstream;
@@ -79,15 +76,32 @@ public class M3u8FilterDataSource implements DataSource {
     public long open(@NonNull DataSpec dataSpec) throws IOException {
         clearManifest();
         currentUri = dataSpec.uri;
-        long upstreamLength = upstream.open(dataSpec);
-        if (dataSpec.position != 0 || (!looksLikeHls(dataSpec.uri.toString()) && !isHlsResponse())) {
+        long upstreamLength;
+        try {
+            upstreamLength = upstream.open(dataSpec);
+        } catch (IOException e) {
+            HlsAdFilterLogger.error(dataSpec.uri.toString(), "upstream_open:" + e.getClass().getSimpleName());
+            throw e;
+        }
+        if (dataSpec.position != 0) {
+            HlsAdFilterLogger.bypass(dataSpec.uri.toString(), "range_request", upstreamLength);
+            return upstreamLength;
+        }
+        boolean urlLooksLikeHls = looksLikeHls(dataSpec.uri.toString());
+        boolean responseLooksLikeHls = isHlsResponse();
+        if (!urlLooksLikeHls && !responseLooksLikeHls) {
+            HlsAdFilterLogger.bypass(dataSpec.uri.toString(), "non_hls_url_and_content_type", upstreamLength);
             return upstreamLength;
         }
 
         byte[] original = readManifest(upstreamLength);
-        if (original == null) return upstreamLength;
+        if (original == null) {
+            HlsAdFilterLogger.bypass(dataSpec.uri.toString(), "manifest_size_limit", upstreamLength);
+            return upstreamLength;
+        }
         String body = new String(original, StandardCharsets.UTF_8);
         if (!body.startsWith("#EXTM3U")) {
+            HlsAdFilterLogger.notManifest(dataSpec.uri.toString(), original.length);
             manifestBytes = original;
             readPosition = 0;
             servingManifest = true;
@@ -99,12 +113,10 @@ public class M3u8FilterDataSource implements DataSource {
         byte[] finalBytes;
         if (cleaned.changed) {
             finalBytes = cleaned.manifest.getBytes(StandardCharsets.UTF_8);
-            Log.i(TAG, "filtered removed=" + cleaned.removedSegments + "/" + cleaned.totalSegments
-                    + " duration=" + cleaned.removedDurationSeconds + "s rules=" + cleaned.ruleCounts);
+            HlsAdFilterLogger.filtered(dataSpec.uri.toString(), cleaned);
         } else {
             finalBytes = original;
-            Log.i(TAG, "not filtered reason=" + cleaned.reason + " matched=" + cleaned.removedSegments
-                    + "/" + cleaned.totalSegments + " fallback=" + cleaned.fallback);
+            HlsAdFilterLogger.unchanged(dataSpec.uri.toString(), cleaned);
         }
         manifestBytes = finalBytes;
         readPosition = 0;
