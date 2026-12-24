@@ -51,7 +51,8 @@ public final class HlsAdFilterLogger {
                 "reason", result.reason,
                 "matched", result.removedSegments,
                 "total", result.totalSegments,
-                "fallback", result.fallback));
+                "fallback", result.fallback,
+                "sample", result.sample));
     }
 
     public static void error(@Nullable String url, String reason) {

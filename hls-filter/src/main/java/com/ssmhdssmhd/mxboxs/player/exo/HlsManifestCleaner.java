@@ -73,7 +73,7 @@ public final class HlsManifestCleaner {
                 details.add(new RemovedSegment(host, rule.id, segment.startSeconds, segment.duration));
             }
 
-            if (removedCount == 0) return Result.unchanged(manifest, segments.size());
+            if (removedCount == 0) return Result.unchanged(manifest, segments.size(), sampleOf(segments));
             if (removedCount == segments.size()) return Result.fallback(manifest, segments.size(), removedCount, "all_segments_matched");
             if ((double) removedCount / segments.size() > MAX_REMOVAL_RATIO) return Result.fallback(manifest, segments.size(), removedCount, "removal_ratio_limit");
             if (removedDuration > MAX_REMOVED_DURATION_SEC) return Result.fallback(manifest, segments.size(), removedCount, "removed_duration_limit");
@@ -85,11 +85,22 @@ public final class HlsManifestCleaner {
 
             String output = render(nodes, manifest.endsWith("\n"), leadingRemoved, discontinuitiesRemoved);
             if (!isPlayable(output)) return Result.fallback(manifest, segments.size(), removedCount, "output_not_playable");
-            return new Result(output, true, false, removedCount, removedDuration, segments.size(), "filtered",
+            return new Result(output, true, false, removedCount, removedDuration, segments.size(), "filtered", "",
                     Collections.unmodifiableMap(counts), Collections.unmodifiableList(details));
         } catch (RuntimeException e) {
             return Result.fallback(manifest, 0, 0, "parse_error:" + e.getClass().getSimpleName());
         }
+    }
+
+    private static String sampleOf(List<Segment> segments) {
+        StringBuilder out = new StringBuilder();
+        int count = Math.min(segments.size(), 8);
+        for (int i = 0; i < count; i++) {
+            Segment segment = segments.get(i);
+            if (out.length() > 0) out.append(" | ");
+            out.append(segment.duration).append("s ").append(segment.uri);
+        }
+        return out.toString();
     }
 
     private static void markGlobalMinority(@Nullable String baseUrl, List<Segment> segments) {
@@ -580,11 +591,12 @@ public final class HlsManifestCleaner {
         public final int totalSegments;
         public final String reason;
         public final double removedDurationSeconds;
+        public final String sample;
         public final Map<String, Integer> ruleCounts;
         public final List<RemovedSegment> removedDetails;
 
         private Result(String manifest, boolean changed, boolean fallback, int removedSegments,
-                       double removedDurationSeconds, int totalSegments, String reason, Map<String, Integer> ruleCounts,
+                       double removedDurationSeconds, int totalSegments, String reason, String sample, Map<String, Integer> ruleCounts,
                        List<RemovedSegment> removedDetails) {
             this.manifest = manifest;
             this.changed = changed;
@@ -593,15 +605,16 @@ public final class HlsManifestCleaner {
             this.totalSegments = totalSegments;
             this.reason = reason;
             this.removedDurationSeconds = removedDurationSeconds;
+            this.sample = sample;
             this.ruleCounts = ruleCounts;
             this.removedDetails = removedDetails;
         }
 
-        private static Result unchanged(String manifest) { return unchanged(manifest, 0); }
-        private static Result unchanged(String manifest, int totalSegments) { return new Result(manifest, false, false, 0, 0, totalSegments, "no_match", Map.of(), List.of()); }
+        private static Result unchanged(String manifest) { return unchanged(manifest, 0, ""); }
+        private static Result unchanged(String manifest, int totalSegments, String sample) { return new Result(manifest, false, false, 0, 0, totalSegments, "no_match", sample, Map.of(), List.of()); }
         private static Result fallback(String manifest) { return fallback(manifest, 0, 0, "fallback"); }
         private static Result fallback(String manifest, int totalSegments, int removedSegments, String reason) {
-            return new Result(manifest, false, true, removedSegments, 0, totalSegments, reason, Map.of(), List.of());
+            return new Result(manifest, false, true, removedSegments, 0, totalSegments, reason, "", Map.of(), List.of());
         }
     }
 
